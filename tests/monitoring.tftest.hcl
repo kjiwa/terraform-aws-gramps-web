@@ -1,6 +1,9 @@
 # Targets modules/monitoring directly with the inputs the root would pass.
 
 mock_provider "aws" {
+  mock_data "aws_partition" {
+    defaults = { partition = "aws" }
+  }
   mock_data "aws_caller_identity" {
     defaults = { account_id = "123456789012", arn = "arn:aws:iam::123456789012:user/test" }
   }
@@ -22,13 +25,12 @@ variables {
   volume_metrics_enabled           = true
   codedeploy_app_name              = "gramps-web"
   codedeploy_deployment_group_name = "gramps-web"
-  last_rightsize_param_name        = "/gramps-web/last-rightsize"
-  last_rightsize_param_arn         = "arn:aws:ssm:us-east-1:123456789012:parameter/gramps-web/last-rightsize"
-  last_health_watchdog_param_name  = "/gramps-web/last-health-watchdog"
-  last_health_watchdog_param_arn   = "arn:aws:ssm:us-east-1:123456789012:parameter/gramps-web/last-health-watchdog"
-  last_backup_snapshot_param_name  = "/gramps-web/last-backup-snapshot"
-  last_backup_snapshot_param_arn   = "arn:aws:ssm:us-east-1:123456789012:parameter/gramps-web/last-backup-snapshot"
-  deliberate_deployment_creators   = ["user"]
+  markers = {
+    rightsize       = { name = "/gramps-web/last-rightsize", arn = "arn:aws:ssm:us-east-1:123456789012:parameter/gramps-web/last-rightsize" }
+    health_watchdog = { name = "/gramps-web/last-health-watchdog", arn = "arn:aws:ssm:us-east-1:123456789012:parameter/gramps-web/last-health-watchdog" }
+    backup_snapshot = { name = "/gramps-web/last-backup-snapshot", arn = "arn:aws:ssm:us-east-1:123456789012:parameter/gramps-web/last-backup-snapshot" }
+  }
+  deliberate_deployment_creators = ["user"]
 }
 
 run "host_alarms_publish_the_data_disk_alarm" {
@@ -56,5 +58,17 @@ run "host_metrics_off_leaves_no_alarm" {
   assert {
     condition     = length(module.host_alarms.alarm_names) == 0
     error_message = "No host metrics, no disk alarm."
+  }
+}
+
+run "markers_reach_availability_under_all_three_keys" {
+  command = plan
+  module {
+    source = "./modules/monitoring"
+  }
+
+  assert {
+    condition     = toset(keys(var.markers)) == toset(["rightsize", "health_watchdog", "backup_snapshot"])
+    error_message = "Monitoring must take the rightsize, health_watchdog and backup_snapshot markers."
   }
 }

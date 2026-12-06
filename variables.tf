@@ -143,7 +143,7 @@ variable "backup" {
   type = object({
     mode                  = optional(string, "local")
     region                = optional(string, "")
-    account_id            = optional(string, "")
+    account_id            = optional(string)
     retention_days        = optional(number, 7)
     remote_retention_days = optional(number, 0)
     dest_vault_name       = optional(string, "gramps-web-backup-replica")

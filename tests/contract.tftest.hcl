@@ -1,4 +1,7 @@
 mock_provider "aws" {
+  mock_data "aws_partition" {
+    defaults = { partition = "aws" }
+  }
   mock_data "aws_caller_identity" {
     defaults = { account_id = "123456789012", arn = "arn:aws:iam::123456789012:user/test" }
   }
@@ -21,6 +24,9 @@ mock_provider "aws" {
 
 mock_provider "aws" {
   alias = "us_east_1"
+  mock_data "aws_partition" {
+    defaults = { partition = "aws" }
+  }
   mock_data "aws_iam_policy_document" {
     defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
   }
@@ -273,12 +279,25 @@ run "status_enabled_attaches_its_routes_to_the_distribution" {
   }
 
   assert {
-    condition     = [for b in module.status[0].behaviors : b.path_pattern] == ["/_status", "/_status/", "/_status/config.js", "/_status/data", "/_status/series", "/_status/public"]
-    error_message = "The status page must route its shell, config, data, series and public paths, in that order."
+    condition     = [for b in module.status[0].behaviors : b.path_pattern] == ["/_status", "/_status/", "/_status/config.js", "/_status/icon.svg", "/_status/data", "/_status/series", "/_status/public"]
+    error_message = "The status page must route its shell, config, icon, data, series and public paths, in that order."
   }
   assert {
     condition     = toset([for o in module.status[0].origins : o.origin_id]) == toset(["status-lambda", "status-s3"])
     error_message = "The status page must supply a shell origin and a Lambda origin."
+  }
+}
+
+run "compute_exports_the_three_markers" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = toset(keys(module.compute.markers)) == toset(["rightsize", "health_watchdog", "backup_snapshot"])
+    error_message = "modules/compute must export one marker per writer."
   }
 }
 
@@ -415,6 +434,34 @@ run "backup_cross_account_needs_an_account" {
   }
   variables {
     backup = { mode = "cross_account" }
+  }
+  expect_failures = [var.backup]
+}
+
+run "backup_empty_account_outside_cross_account_still_plans" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    backup = { mode = "local", account_id = "" }
+  }
+
+  assert {
+    condition     = local.backup_dest_reader_role_arn == null
+    error_message = "An empty account_id outside cross_account must be accepted and yield no reader role."
+  }
+}
+
+run "backup_cross_account_with_a_null_account_fails" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    backup = { mode = "cross_account", account_id = null }
   }
   expect_failures = [var.backup]
 }

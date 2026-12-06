@@ -5,7 +5,7 @@ data "aws_caller_identity" "current" {}
 # nothing. The vaults use a customer-managed key because the media bucket's S3
 # recovery points are re-encrypted under it and must be readable cross-account.
 module "data_volume" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/data-volume?ref=v0.4.0"
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/data-volume?ref=468f70d4badd254fb0bad2c5557c80c39a7f05ce" # v0.5.0
 
   name_prefix = "gramps-web"
   volume_name = "gramps-data"
@@ -21,6 +21,7 @@ module "data_volume" {
   vault_kms     = "cmk"
 
   extra_backup_resource_arns = [aws_s3_bucket.media.arn]
+  s3_recovery_enabled        = true
 }
 
 locals {

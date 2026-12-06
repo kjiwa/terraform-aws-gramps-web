@@ -3,7 +3,7 @@
 # facts) and config.js.tpl. The root attaches the origins and behaviors
 # outputs to the primary distribution in modules/edge.
 module "core" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=v0.9.0"
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=ed7d8cfb428b70b25d6a72e1049242415e07f2b9" # v0.13.0
 
   name_prefix      = "gramps-web"
   path_prefix      = "/_status"
@@ -31,7 +31,7 @@ module "core" {
     deliberate_creators   = var.deliberate_deployment_creators
   }
 
-  backup = var.backup_vault_name == "" ? null : {
+  backup = var.backup_vault_name == null ? null : {
     vault_name            = var.backup_vault_name
     mode                  = var.backup_mode
     schedule              = var.backup_schedule

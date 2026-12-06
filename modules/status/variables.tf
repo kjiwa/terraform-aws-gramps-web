@@ -63,9 +63,9 @@ variable "media_bucket_name" {
 }
 
 variable "backup_vault_name" {
-  description = "Local AWS Backup vault name. Empty string disables the backups panel (backup.mode = disabled reports no vault)."
+  description = "Local AWS Backup vault name. Null disables the backups panel (backup.mode = disabled reports no vault)."
   type        = string
-  default     = ""
+  default     = null
 }
 
 variable "backup_mode" {
@@ -105,15 +105,15 @@ variable "backup_region" {
 }
 
 variable "backup_copy_vault_arn" {
-  description = "Off-site backup copy destination vault ARN. The backups panel parses it for the destination account ID and vault name only (region comes from backup_region) and never calls DescribeBackupVault on it -- under backup.mode = cross_account it lives in another account this Lambda's role has no grant into. Empty when backups stay local or are disabled."
+  description = "Off-site backup copy destination vault ARN. The backups panel parses it for the destination account ID and vault name only (region comes from backup_region) and never calls DescribeBackupVault on it -- under backup.mode = cross_account it lives in another account this Lambda's role has no grant into. Null when backups stay local or are disabled."
   type        = string
-  default     = ""
+  default     = null
 }
 
 variable "backup_dest_reader_role_arn" {
-  description = "ARN of the backup account's gramps-web-vault-reader role, granting DescribeBackupVault on the destination vault only. Empty unless backup.mode = cross_account, in which case the backups panel assumes this role to read the destination vault's lock state live; for cross_region the destination vault is in this same account and is read directly instead (see the DescribeBackupVault statement in the core's iam.tf)."
+  description = "ARN of the backup account's gramps-web-vault-reader role, granting DescribeBackupVault on the destination vault only. Null unless backup.mode = cross_account, in which case the backups panel assumes this role to read the destination vault's lock state live; for cross_region the destination vault is in this same account and is read directly instead (see the DescribeBackupVault statement in the core's iam.tf)."
   type        = string
-  default     = ""
+  default     = null
 }
 
 variable "spot_enabled" {

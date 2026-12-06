@@ -33,26 +33,6 @@ variable "codedeploy_deployment_group_name" {
   type        = string
 }
 
-variable "last_rightsize_param_name" {
-  description = "SSM parameter name the rightsize watchdog writes its cause-attribution marker to (modules/compute). Read by the availability Lambda."
-  type        = string
-}
-
-variable "last_rightsize_param_arn" {
-  description = "ARN of last_rightsize_param_name. Scopes the availability Lambda's ssm:GetParameter grant."
-  type        = string
-}
-
-variable "last_health_watchdog_param_name" {
-  description = "SSM parameter name the health watchdog writes its cause-attribution marker to (modules/compute). Read by the availability Lambda."
-  type        = string
-}
-
-variable "last_health_watchdog_param_arn" {
-  description = "ARN of last_health_watchdog_param_name. Scopes the availability Lambda's ssm:GetParameter grant."
-  type        = string
-}
-
 variable "host_metrics_enabled" {
   description = "Whether the instance publishes disk/memory metrics (status.host_metrics at the root). Gates the data-volume disk alarm."
   type        = bool
@@ -63,17 +43,15 @@ variable "volume_metrics_enabled" {
   type        = bool
 }
 
-variable "last_backup_snapshot_param_name" {
-  description = "SSM parameter name scripts/backup.sh snapshot writes its cause-attribution marker to (modules/compute). Read by the availability Lambda."
-  type        = string
-}
-
-variable "last_backup_snapshot_param_arn" {
-  description = "ARN of last_backup_snapshot_param_name. Scopes the availability Lambda's ssm:GetParameter grant."
-  type        = string
-}
-
 variable "deliberate_deployment_creators" {
   description = "CodeDeploy creator values that count as a deliberate deploy for cause attribution (modules/compute)."
   type        = list(string)
+}
+
+variable "markers" {
+  description = "Cause-attribution marker parameters (modules/compute), keyed rightsize, health_watchdog and backup_snapshot, each { name, arn }. Read by the availability Lambda; the ARNs scope its ssm:GetParameter grant."
+  type = map(object({
+    name = string
+    arn  = string
+  }))
 }

@@ -116,14 +116,14 @@ module "status" {
   ecr_repository_arn               = module.compute.ecr_repository_arn
   ebs_volume_id                    = module.storage.ebs_volume_id
   media_bucket_name                = module.storage.media_bucket_name
-  backup_vault_name                = module.storage.backup_vault_name != null ? module.storage.backup_vault_name : ""
+  backup_vault_name                = module.storage.backup_vault_name
   backup_mode                      = var.backup.mode
   backup_schedule                  = var.backup.schedule
   backup_retention_days            = var.backup.retention_days
   backup_resource_count            = module.storage.backup_resource_count
   backup_remote_retention_days     = module.storage.backup_remote_retention_days
   backup_region                    = local.backup_region
-  backup_copy_vault_arn            = module.storage.backup_copy_vault_arn != null ? module.storage.backup_copy_vault_arn : ""
+  backup_copy_vault_arn            = module.storage.backup_copy_vault_arn
   backup_dest_reader_role_arn      = local.backup_dest_reader_role_arn
   spot_enabled                     = var.spot.enabled
   llm = {
@@ -241,12 +241,7 @@ module "monitoring" {
 
   codedeploy_app_name              = module.compute.codedeploy_app_name
   codedeploy_deployment_group_name = module.compute.codedeploy_deployment_group_name
-  last_rightsize_param_name        = module.compute.last_rightsize_param_name
-  last_rightsize_param_arn         = module.compute.last_rightsize_param_arn
-  last_health_watchdog_param_name  = module.compute.last_health_watchdog_param_name
-  last_health_watchdog_param_arn   = module.compute.last_health_watchdog_param_arn
-  last_backup_snapshot_param_name  = module.compute.last_backup_snapshot_param_name
-  last_backup_snapshot_param_arn   = module.compute.last_backup_snapshot_param_arn
+  markers                          = module.compute.markers
   deliberate_deployment_creators   = module.compute.deliberate_deployment_creators
 }
 

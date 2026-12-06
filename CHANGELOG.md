@@ -2,6 +2,25 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.10.0] - 2026-12-05
+
+### Changed
+
+- keel v0.5.0 (`468f70d`) and terraform-aws-status-page v0.13.0 (`ed7d8cf`), pinned by commit SHA with the tag in a trailing comment. The status page gains a favicon route (`/_status/icon.svg`), a Downtime column in Changes (`down_s`, measured from `SiteUp`) with a caption on Incidents, a "Reclaim warnings" table in the Spot section, ranges and a `deliberate` flag read from the payload, Retry on every retryable failure, error notes that never carry exception text, and fixes to overflow at narrow widths and contrast on custom primary colors.
+- The status assets bucket gains versioning and SSE-S3 encryption, and the `codedeploy:...:deployment:*` IAM resource is gone from both Lambdas' policies.
+- `modules/storage` sets `s3_recovery_enabled = true` on the data volume, so the two AWS Backup S3 policies stay attached to the backup role.
+- Unset backup values are `null` instead of `""`: `backup.account_id` has no default, and the status page receives `null` for the vault name when backups are disabled, for the copy vault ARN when no copy exists, and for the reader role ARN outside `cross_account`. `backup.account_id = ""` is still accepted outside `cross_account`.
+- `modules/compute` exports one `markers` output and `modules/monitoring` takes one `markers` variable in place of the six `last_*_param_{name,arn}` pairs.
+- `examples/minimal` pins keel v0.5.0 by SHA, drops the `aws.us_east_1` alias from the `dns` call, and pins Terraform `~> 1.15` and the AWS provider exactly.
+- Frontend dependency updates in `build/web` (the CloudFront error pages).
+- Move `source_branch` along with the tag (`release-1.10`).
+
+### Upgrade
+
+- `terraform init -upgrade`, then apply. The plan updates the status Lambda's and the availability Lambda's code, environment and policies, and adds versioning and encryption to the status assets bucket. It changes no launch template or Auto Scaling group, so it starts no instance refresh.
+- A cached `/public` response keeps the old payload shape for up to 300 s after the apply.
+- The error pages carry the updated frontend dependencies once `scripts/deploy.sh --root <root> web` runs; the apply does not build them.
+
 ## [1.9.0] - 2026-11-20
 
 ### Changed
