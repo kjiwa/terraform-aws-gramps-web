@@ -20,7 +20,7 @@ variable "backup" {
   type = object({
     mode                  = string
     region                = string
-    account_id            = string
+    account_id            = optional(string)
     retention_days        = number
     remote_retention_days = number
     dest_vault_name       = string

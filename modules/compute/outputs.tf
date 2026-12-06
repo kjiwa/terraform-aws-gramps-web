@@ -33,34 +33,13 @@ output "ecr_repository_arn" {
   value       = aws_ecr_repository.gramps.arn
 }
 
-output "last_rightsize_param_name" {
-  description = "SSM parameter name the rightsize watchdog writes its cause-attribution marker to. Read by the monitoring module's availability Lambda."
-  value       = aws_ssm_parameter.last_rightsize.name
-}
-
-output "last_rightsize_param_arn" {
-  description = "ARN of the rightsize watchdog's marker parameter. Scopes the monitoring module's read grant."
-  value       = aws_ssm_parameter.last_rightsize.arn
-}
-
-output "last_health_watchdog_param_name" {
-  description = "SSM parameter name the health watchdog writes its cause-attribution marker to. Read by the monitoring module's availability Lambda."
-  value       = aws_ssm_parameter.last_health_watchdog.name
-}
-
-output "last_health_watchdog_param_arn" {
-  description = "ARN of the health watchdog's marker parameter. Scopes the monitoring module's read grant."
-  value       = aws_ssm_parameter.last_health_watchdog.arn
-}
-
-output "last_backup_snapshot_param_name" {
-  description = "SSM parameter name scripts/backup.sh snapshot writes its cause-attribution marker to. Read by the monitoring module's availability Lambda."
-  value       = aws_ssm_parameter.last_backup_snapshot.name
-}
-
-output "last_backup_snapshot_param_arn" {
-  description = "ARN of the backup snapshot marker parameter. Scopes the monitoring module's read grant."
-  value       = aws_ssm_parameter.last_backup_snapshot.arn
+output "markers" {
+  description = "Cause-attribution marker parameters the rightsize watchdog, health watchdog and scripts/backup.sh snapshot write, keyed rightsize, health_watchdog and backup_snapshot. Read by the monitoring module's availability Lambda."
+  value = {
+    rightsize       = { name = aws_ssm_parameter.last_rightsize.name, arn = aws_ssm_parameter.last_rightsize.arn }
+    health_watchdog = { name = aws_ssm_parameter.last_health_watchdog.name, arn = aws_ssm_parameter.last_health_watchdog.arn }
+    backup_snapshot = { name = aws_ssm_parameter.last_backup_snapshot.name, arn = aws_ssm_parameter.last_backup_snapshot.arn }
+  }
 }
 
 output "deliberate_deployment_creators" {
