@@ -1,9 +1,10 @@
 name: ci
 
 # Terraform config scanning (trivy) on PRs and pushes to the default branch;
-# secret scanning (gitleaks) runs in privacy.yml. Runs on every change; the path-filtered suites
-# live in terraform.yml, web.yml and python.yml. Accepted trivy findings for
-# this stack's cost/architecture trade-offs live in .trivyignore.
+# secret scanning (gitleaks) runs in privacy.yml. Runs on every change; the other suites live in
+# terraform.yml, web.yml and python.yml, path-filtered on push only. Accepted
+# trivy findings for this stack's cost/architecture trade-offs live in
+# .trivyignore.
 
 on:
   pull_request:
