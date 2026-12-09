@@ -7,14 +7,14 @@ locals {
 }
 
 module "dns" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/dns?ref=468f70d4badd254fb0bad2c5557c80c39a7f05ce" # v0.5.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/dns?ref=b7d8e4f0efdb6e5808dbe3cab99af880b4345d72" # v0.12.0
 
   name_prefix = "gramps-web"
   domains     = { (var.primary_domain) = {} }
 }
 
 module "finops" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/finops?ref=468f70d4badd254fb0bad2c5557c80c39a7f05ce" # v0.5.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/finops?ref=b7d8e4f0efdb6e5808dbe3cab99af880b4345d72" # v0.12.0
   providers = {
     aws = aws.us_east_1
   }
@@ -42,7 +42,7 @@ module "gramps_web" {
 }
 
 module "audit" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/audit?ref=468f70d4badd254fb0bad2c5557c80c39a7f05ce" # v0.5.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/audit?ref=b7d8e4f0efdb6e5808dbe3cab99af880b4345d72" # v0.12.0
 
   name_prefix        = "gramps-web"
   alert_email        = var.alert_email
