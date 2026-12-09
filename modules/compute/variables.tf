@@ -114,8 +114,8 @@ variable "instance_requirements" {
     vcpu_min             = number
     vcpu_max             = optional(number, 2)
     memory_mib_min       = number
-    allowed_types_arm64  = list(string)
-    allowed_types_x86_64 = list(string)
+    allowed_types_arm64  = optional(list(string), [])
+    allowed_types_x86_64 = optional(list(string), [])
   })
   default = null
 }

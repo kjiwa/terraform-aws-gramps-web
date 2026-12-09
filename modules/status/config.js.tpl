@@ -72,6 +72,7 @@
 
   window.STATUS_CONFIG = {
     pathPrefix: '/_status',
+    title: 'Gramps Web status',
     authHeader: 'X-Gramps-Token',
     getToken: function () {
       return localStorage.getItem('access_token');

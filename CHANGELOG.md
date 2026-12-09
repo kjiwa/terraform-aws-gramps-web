@@ -2,6 +2,19 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.11.0] - 2026-12-08
+
+### Changed
+
+- The status page's `config.js` sets `title: 'Gramps Web status'`, so the tab and heading read "Gramps Web status" where they read "Status". The sibling apps already name themselves ("The Lounge status", "eggdrop status").
+- terraform-aws-status-page v0.15.0 (`a5253bb`) and keel v0.12.0 (`b7d8e4f`), pinned by commit SHA with the tag in a trailing comment. The keel `data-volume` module is unchanged since v0.5.0. The status page adds optional suite and font features that this module does not set, so it renders as before.
+- `instance_requirements.allowed_types_arm64` and `allowed_types_x86_64` default to `[]` when omitted, so an override sets only the fields it changes.
+- Move `source_branch` along with the tag (`release-1.11`).
+
+### Upgrade
+
+- `terraform init -upgrade`, then apply. The plan updates the status shell's `config.js` and `status.html` objects. It changes no launch template or Auto Scaling group, so it starts no instance refresh.
+
 ## [1.10.0] - 2026-12-05
 
 ### Changed

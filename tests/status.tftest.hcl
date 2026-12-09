@@ -68,3 +68,15 @@ run "backup_with_a_local_vault_plans_without_a_copy_vault" {
     error_message = "A local backup has no copy vault and no reader role."
   }
 }
+
+run "page_title_names_the_product" {
+  command = plan
+  module {
+    source = "./modules/status"
+  }
+
+  assert {
+    condition     = strcontains(templatefile("modules/status/config.js.tpl", { disabled = var.disabled_panels }), "title: 'Gramps Web status'")
+    error_message = "config.js must set the page title, or the status page falls back to the bare 'Status' and the tab and heading name no product."
+  }
+}
