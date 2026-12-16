@@ -3,7 +3,7 @@
 # facts) and config.js.tpl. The root attaches the origins and behaviors
 # outputs to the primary distribution in modules/edge.
 module "core" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=a5253bbc2d1d8170b87cc0bf6b3b6d93ae572428" # v0.15.0
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=3c3a32b052f9305f36f232c52a758a06935109b8" # v0.16.1
 
   name_prefix      = "gramps-web"
   path_prefix      = "/_status"

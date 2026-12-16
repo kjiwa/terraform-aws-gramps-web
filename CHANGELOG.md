@@ -2,6 +2,21 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.12.0] - 2026-12-16
+
+### Changed
+
+- `gramps.version` defaults to 26.12.0, which ships Gramps Web API 3.27.0. That API adds a nullable `users.person_handle` column and migrates the user database when the container starts.
+- terraform-aws-status-page v0.16.1 (`3c3a32b`), pinned by commit SHA with the tag in a trailing comment. The availability function runs with 512 MB where it had 128: at 128 MB the probe was CPU-throttled and `LatencyMs` measured the function. v0.16.0 (also new here) adds an optional `ami_refresh` marker that this module does not set.
+- Toolchain pins: Packer 1.16.3, Terraform 1.17.3, tflint 0.66.0.
+- Move `source_branch` along with the tag (`release-1.12`).
+
+### Upgrade
+
+- A deployment that follows the default crosses a database migration: take `scripts/backup.sh --root <root> snapshot` before the deploy ([Upgrading Gramps Web](README.md#upgrading-gramps-web)). Rolling back to an earlier version needs that snapshot restored.
+- `terraform init -upgrade`, then apply. The plan updates the build projects' environment, the pipeline's source branch and the availability function's memory. It changes no launch template or Auto Scaling group, so it starts no instance refresh. Then `scripts/deploy.sh --root <root> gramps`.
+- `LatencyMs` steps down at the apply (measured: p50 71 to 35 ms), so the status page's latency chart shows a discontinuity there.
+
 ## [1.11.0] - 2026-12-08
 
 ### Changed
