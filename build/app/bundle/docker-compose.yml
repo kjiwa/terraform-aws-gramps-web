@@ -75,6 +75,23 @@ services:
     networks:
       - gramps
 
+  # The image's entrypoint migrates the user database before it execs, so two
+  # containers starting together would migrate one SQLite file at once. This
+  # one runs the migration first; theirs then find nothing to do.
+  grampsweb_migrate:
+    image: ${GRAMPS_IMAGE}
+    command: ["true"]
+    restart: "no"
+    logging: *logging
+    environment:
+      AWS_DEFAULT_REGION: "${REGION}"
+    env_file: *gramps-env-files
+    volumes: *gramps-volumes
+    depends_on:
+      - valkey
+    networks:
+      - gramps
+
   grampsweb:
     image: ${GRAMPS_IMAGE}
     restart: unless-stopped
@@ -87,7 +104,10 @@ services:
     env_file: *gramps-env-files
     volumes: *gramps-volumes
     depends_on:
-      - valkey
+      valkey:
+        condition: service_started
+      grampsweb_migrate:
+        condition: service_completed_successfully
     networks:
       - gramps
 
@@ -126,8 +146,12 @@ services:
     env_file: *gramps-env-files
     volumes: *gramps-volumes
     depends_on:
-      - valkey
-      - grampsweb
+      valkey:
+        condition: service_started
+      grampsweb:
+        condition: service_started
+      grampsweb_migrate:
+        condition: service_completed_successfully
     networks:
       - gramps
 
