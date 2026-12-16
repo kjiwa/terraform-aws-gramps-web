@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.12.1] - 2026-12-16
+
+### Fixed
+
+- The web and celery containers no longer migrate the user database at the same time. The app image's entrypoint runs `user migrate` before it execs, and both containers use that image, so a version bump with a migration started two migrations against one SQLite file within milliseconds of each other. A one-shot `grampsweb_migrate` service now runs the entrypoint first, and both containers start only after it exits 0. `docker compose up -d` waits for it (a few seconds with nothing to migrate) and fails if the migration fails. Docker's own restart of the containers after a reboot does not read `depends_on`.
+
+### Upgrade
+
+- Move the module ref to `v1.12.1`; `source_branch` stays `release-1.12`, which moves with the tag. There is no Terraform change. Deploy with `scripts/deploy.sh --root <root> gramps`.
+
 ## [1.12.0] - 2026-12-16
 
 ### Changed

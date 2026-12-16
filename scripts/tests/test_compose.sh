@@ -1,7 +1,10 @@
 #!/bin/sh
-# Properties of build/app/bundle/docker-compose.yml: the TLS handshake happens
-# in the proxy service, never in a gunicorn worker. A worker busy with a slow
-# request cannot complete a handshake, and CloudFront gives up after 2 s.
+# Properties of build/app/bundle/docker-compose.yml:
+# - The TLS handshake happens in the proxy service, never in a gunicorn worker.
+#   A worker busy with a slow request cannot complete a handshake, and
+#   CloudFront gives up after 2 s.
+# - Every long-running service on the app image waits for grampsweb_migrate to
+#   exit 0.
 set -eu
 
 TESTS_DIR="$(
@@ -23,6 +26,43 @@ service_block() {
   ' "$COMPOSE"
 }
 
+# The names of the services that run the app image.
+app_services() {
+  awk '
+    /^services:/ { in_services = 1; next }
+    in_services && /^[^ #]/ { in_services = 0 }
+    in_services && /^  [a-z_]+:$/ { name = $1; sub(/:$/, "", name) }
+    in_services && $1 == "image:" && $2 == "${GRAMPS_IMAGE}" { print name }
+  ' "$COMPOSE"
+}
+
+# dependency_condition SERVICE ON: the condition of SERVICE's depends_on entry
+# for ON, or nothing when the entry is absent or in short form.
+dependency_condition() {
+  service_block "$1" | awk -v on="$2:" '
+    /^    [a-z_]+:/ { in_deps = ($1 == "depends_on:"); in_on = 0; next }
+    in_deps && /^      [^ #]/ { in_on = ($1 == on); next }
+    in_on && $1 == "condition:" { print $2; exit }
+  '
+}
+
+check_migration_order() {
+  _check_migration_order_apps="$(app_services)"
+  assert_eq "the services on the app image" \
+    "grampsweb_migrate
+grampsweb
+grampsweb_celery" "$_check_migration_order_apps"
+  assert_eq "grampsweb_migrate only runs the entrypoint" '    command: ["true"]' \
+    "$(service_block grampsweb_migrate | grep '^    command:' || true)"
+  assert_eq "grampsweb_migrate exits for good" '    restart: "no"' \
+    "$(service_block grampsweb_migrate | grep '^    restart:' || true)"
+  for _check_migration_order_svc in $_check_migration_order_apps; do
+    [ "$_check_migration_order_svc" != grampsweb_migrate ] || continue
+    assert_eq "$_check_migration_order_svc waits for the migration" "service_completed_successfully" \
+      "$(dependency_condition "$_check_migration_order_svc" grampsweb_migrate)"
+  done
+}
+
 main() {
   _main_published="$(awk '/^ +ports:/ { in_ports = 1; next }
     in_ports && /^ +- / { print $2; next } { in_ports = 0 }' "$COMPOSE" | tr -d '"')"
@@ -40,6 +80,8 @@ main() {
 
   _main_certfile="$(grep -c -e '--certfile' "$COMPOSE" || true)"
   assert_eq "no gunicorn TLS arguments" "0" "$_main_certfile"
+
+  check_migration_order
 
   finish
 }
