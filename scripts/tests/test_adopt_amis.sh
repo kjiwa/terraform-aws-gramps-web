@@ -184,8 +184,8 @@ main() {
   reset_fixtures
   printf '{"LaunchTemplateVersions":[{"VersionNumber":1,"DefaultVersion":true},{"VersionNumber":2,"DefaultVersion":false},{"VersionNumber":3,"DefaultVersion":false},{"VersionNumber":4,"DefaultVersion":false},{"VersionNumber":5,"DefaultVersion":false},{"VersionNumber":6,"DefaultVersion":false},{"VersionNumber":7,"DefaultVersion":false},{"VersionNumber":8,"DefaultVersion":false}]}\n' >"$STUB_DIR/ltv-lt-arm-all.json"
   run_adopt >/dev/null
-  assert_eq "versions beyond the newest five, except the default, are deleted" "1" \
-    "$(calls 'delete-launch-template-versions --region us-east-1 --launch-template-id lt-arm --versions 2 3$')"
+  assert_eq "versions beyond the newest two, except the default and the pinned one, are deleted" "1" \
+    "$(calls 'delete-launch-template-versions --region us-east-1 --launch-template-id lt-arm --versions 2 3 5 6$')"
   finish
 }
 

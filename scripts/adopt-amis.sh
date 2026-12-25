@@ -32,7 +32,7 @@ set -eu
 readonly LOG_PREFIX="adopt-amis"
 readonly AMI_TAG_NAME="gramps-web-base"
 readonly METRIC_NAMESPACE="GrampsWeb"
-readonly KEEP_VERSIONS=5
+readonly KEEP_VERSIONS=2
 
 SCRIPT_DIR="$(
   unset CDPATH

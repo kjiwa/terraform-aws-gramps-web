@@ -104,7 +104,7 @@ The launch templates boot a Packer-built image, `gramps-web-base`: Amazon Linux 
 
 **Build.** The `gramps-web-ami` CodeBuild project builds both architectures weekly (Sundays 06:00 UTC) and when the app image for `gramps.version` is pushed to ECR, that is, on a deploy. `ami_auto_build = false` leaves builds to `aws codebuild start-build --project-name gramps-web-ami`. Before the snapshot, Packer runs `build/ami/smoke.sh` on the builder: docker is active, the compose file's pinned images and the `gramps.version` image are present, the baked scripts and units are installed and enabled, and `dnf-automatic` is set to security updates. It does not boot the finished AMI, so cloud-init, the volume attach and the app starting are first tested by the first launch. A failed check leaves no AMI, and the `gramps-web-ami-failed` alarm notifies. A build runs about ten minutes; a bump of `gramps.version` is baked once the deploy has pushed the image, and a build before then fails the check. Packer reaches the builder over SSM Session Manager, so no security group admits SSH.
 
-**Adoption.** With `ami_ids` null, a build that passed ends with `scripts/adopt-amis.sh`. It writes a new launch template version per architecture that differs from the latest only in `ImageId`, repins the Auto Scaling group to those version numbers (never `$Latest`, so a Terraform template change still starts a refresh), and keeps the newest five versions plus the default and the pinned one. It starts an instance refresh only when a running instance's AMI is older than `ami_max_age_days` (14); a younger instance picks the new AMI up at its next replacement, which on Spot is usually within days. The refresh uses the group's preferences and its alarm, and replaces the only instance, with an outage of minutes ([module reference](#module-reference)). Nothing is touched while a refresh runs or the refresh alarm is in ALARM. The build publishes `GrampsWeb` `AmiAgeDays`, the age of the oldest running AMI; the `gramps-web-ami-age` alarm fires at twice `ami_max_age_days`.
+**Adoption.** With `ami_ids` null, a build that passed ends with `scripts/adopt-amis.sh`. It writes a new launch template version per architecture that differs from the latest only in `ImageId`, repins the Auto Scaling group to those version numbers (never `$Latest`, so a Terraform template change still starts a refresh), and keeps the newest two versions plus the default and the pinned one. It starts an instance refresh only when a running instance's AMI is older than `ami_max_age_days` (14); a younger instance picks the new AMI up at its next replacement, which on Spot is usually within days. The refresh uses the group's preferences and its alarm, and replaces the only instance, with an outage of minutes ([module reference](#module-reference)). Nothing is touched while a refresh runs or the refresh alarm is in ALARM. The build publishes `GrampsWeb` `AmiAgeDays`, the age of the oldest running AMI; the `gramps-web-ami-age` alarm fires at twice `ami_max_age_days`.
 
 Terraform seeds `image_id` when it creates a launch template and ignores it afterwards, so a plan never reverts an adopted AMI. After the upgrade to 1.8 the templates keep the AMIs they already have until the first build adopts a newer one.
 
@@ -176,9 +176,9 @@ CodePipeline and CodeBuild pull `build/` and `scripts/` from `repo_url` on `sour
 
 ```hcl
 module "gramps_web" {
-  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.12.1"
+  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.13.0"
   repo_url      = "https://github.com/<you>/terraform-aws-gramps-web"
-  source_branch = "release-1.12"
+  source_branch = "release-1.13"
   # ...
 }
 ```
@@ -216,7 +216,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
    terraform init
    terraform apply -target=module.gramps_web.aws_codeconnections_connection.github \
      -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.12
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.13
    ```
 
 4. Approve it: in the console, open Developer Tools, Settings, Connections, update the pending `gramps-web` connection, and install the GitHub app on your fork.
@@ -225,7 +225,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
 
    ```sh
    terraform apply -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.12
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.13
    ```
 
    The first apply in a new account can fail while the Auto Scaling group launches its first instance ("Authentication Failure"); re-running the apply succeeded in testing. The status page at `/_status` is off by default: set `status = { enabled = true }` on the module (`min_role` picks who may view it) after raising the account's Lambda concurrency quota (see the `status` input).

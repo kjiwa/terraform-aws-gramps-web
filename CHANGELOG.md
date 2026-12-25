@@ -2,6 +2,19 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.13.0] - 2026-12-24
+
+### Changed
+
+- terraform-aws-status-page v0.18.0 (`7ae32b6`), pinned by commit SHA with the tag in a trailing comment. The `gramps-web-availability` CloudWatch dashboard is no longer created (v0.17.0): a dashboard past the free three costs 3 USD a month and the status page shows the same data. The saved Logs Insights queries stay.
+- `scripts/adopt-amis.sh` keeps the newest two launch template versions, not five, plus the default and the pinned one, so `scripts/clean-amis.sh` can free the AMIs and snapshots of the rest.
+- Move `source_branch` along with the tag (`release-1.13`).
+
+### Upgrade
+
+- `terraform init -upgrade`, then apply. The plan destroys the `gramps-web-availability` dashboard and updates the availability function, its role policy, the pipeline's source branch and the build projects' environment. It changes no launch template or Auto Scaling group, so it starts no instance refresh. Then `scripts/deploy.sh --root <root> gramps`.
+- The next AMI build deletes launch template versions beyond the newest two, except the default and the pinned one. The same build then runs `scripts/clean-amis.sh --delete`, which deregisters the AMIs no version or instance references and deletes their snapshots. Neither is reversible, so a rollback reaches only the versions kept.
+
 ## [1.12.1] - 2026-12-16
 
 ### Fixed
