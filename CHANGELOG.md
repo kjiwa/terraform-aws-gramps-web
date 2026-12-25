@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.14.1] - 2026-12-25
+
+### Changed
+
+- terraform-aws-status-page v0.18.2 (`aa734e6`). The status function's reliability and changes sections make their log, CodeDeploy and metric reads concurrently, not one after another.
+
+### Upgrade
+
+- Move the module ref to `v1.14.1`; `source_branch` stays `release-1.14`, which moves with the tag. `terraform init`, then apply: the plan changes the status function only.
+
 ## [1.14.0] - 2026-12-25
 
 ### Removed
