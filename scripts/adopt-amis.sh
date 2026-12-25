@@ -16,8 +16,9 @@
 # pin, a HELD line is logged and AmiAdoptionHeld is published. The other
 # template is adopted. Nothing is touched while a refresh runs or a refresh
 # alarm is in ALARM. Versions beyond the newest KEEP_VERSIONS, except
-# the default and the pinned one, are deleted so scripts/clean-amis.sh, which
-# keeps every AMI a version references, can free old AMIs.
+# the default, the pinned one and any on a running instance's AMI, are deleted
+# so scripts/clean-amis.sh, which keeps every AMI a version references, can
+# free old AMIs.
 #
 # Env (all set by the CodeBuild project):
 #   REGION               region of the group and templates.
@@ -134,14 +135,17 @@ blocker() {
 }
 
 # $1 = template id, $2 = what the group pins it to: a number, or a selector such
-# as $Latest that matches no number. Deletes versions beyond the newest
-# KEEP_VERSIONS, except the default and the pinned one.
+# as $Latest that matches no number, $3 = space-separated running image ids.
+# Deletes versions beyond the newest KEEP_VERSIONS, except the default, the
+# pinned one and any on a running instance's AMI: when a refresh has just
+# started, that AMI is the only one known to boot.
 prune_versions() {
   _prune_versions_doomed="$(aws ec2 describe-launch-template-versions --region "$REGION" \
     --launch-template-id "$1" --output json |
-    jq -r --argjson keep "$KEEP_VERSIONS" --arg pinned "$2" '
+    jq -r --argjson keep "$KEEP_VERSIONS" --arg pinned "$2" --arg running "$3" '
       .LaunchTemplateVersions | sort_by(-.VersionNumber)
-      | to_entries | map(select(.key >= $keep and (.value.DefaultVersion | not) and (.value.VersionNumber | tostring) != $pinned))
+      | to_entries | map(select(.key >= $keep and (.value.DefaultVersion | not) and (.value.VersionNumber | tostring) != $pinned
+          and ((.value.LaunchTemplateData.ImageId // "") | IN($running | split(" ")[]) | not)))
       | map(.value.VersionNumber) | sort | map(tostring) | join(" ")')"
   [ -n "$_prune_versions_doomed" ] || return 0
   log "deleting $1 versions: $_prune_versions_doomed"
@@ -258,7 +262,7 @@ main() {
   fi
 
   for _main_lt in $(printf '%s' "$_main_effective" | jq -r 'keys[]'); do
-    prune_versions "$_main_lt" "$(printf '%s' "$_main_effective" | jq -r --arg lt "$_main_lt" '.[$lt]')"
+    prune_versions "$_main_lt" "$(printf '%s' "$_main_effective" | jq -r --arg lt "$_main_lt" '.[$lt]')" "$_main_running"
   done
 }
 

@@ -7,13 +7,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Changed
 
 - terraform-aws-status-page v0.18.0 (`7ae32b6`), pinned by commit SHA with the tag in a trailing comment. The `gramps-web-availability` CloudWatch dashboard is no longer created (v0.17.0): a dashboard past the free three costs 3 USD a month and the status page shows the same data. The saved Logs Insights queries stay.
-- `scripts/adopt-amis.sh` keeps the newest two launch template versions, not five, plus the default and the pinned one, so `scripts/clean-amis.sh` can free the AMIs and snapshots of the rest.
+- `scripts/adopt-amis.sh` keeps the newest two launch template versions, not five, plus the default and the pinned one, so `scripts/clean-amis.sh` can free the AMIs and snapshots of the rest. It also keeps any version on a running instance's AMI, so the AMI the instance booted from outlasts a refresh that replaces it.
 - Move `source_branch` along with the tag (`release-1.13`).
 
 ### Upgrade
 
 - `terraform init -upgrade`, then apply. The plan destroys the `gramps-web-availability` dashboard and updates the availability function, its role policy, the pipeline's source branch and the build projects' environment. It changes no launch template or Auto Scaling group, so it starts no instance refresh. Then `scripts/deploy.sh --root <root> gramps`.
-- The next AMI build deletes launch template versions beyond the newest two, except the default and the pinned one. The same build then runs `scripts/clean-amis.sh --delete`, which deregisters the AMIs no version or instance references and deletes their snapshots. Neither is reversible, so a rollback reaches only the versions kept.
+- The deploy in the step above pushes the app image, which starts an AMI build. That build deletes launch template versions beyond the newest two, except the default, the pinned one and any on a running instance's AMI, then runs `scripts/clean-amis.sh --delete`, which deregisters the AMIs no version or instance references and deletes their snapshots. Neither is reversible, so a rollback reaches only the versions kept: to keep an older AMI, copy it before deploying.
 
 ## [1.12.1] - 2026-12-16
 
