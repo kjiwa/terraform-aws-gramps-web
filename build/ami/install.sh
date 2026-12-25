@@ -1,9 +1,9 @@
 #!/bin/sh
 # Packer provisioner: installs packages, the CodeDeploy agent, the shared
 # runtime library the watchdogs source, keel's rightsize check, the Spot
-# interruption drain (script + unit, uploaded by the file provisioner),
-# unattended security updates, and pre-pulls the valkey, proxy and grampsweb
-# images. Ends with smoke.sh, before the cleanup that removes the SSH key.
+# interruption drain (script + unit, uploaded by the file provisioner), and
+# pre-pulls the valkey, proxy and grampsweb images. Ends with smoke.sh, before
+# the cleanup that removes the SSH key.
 # Runs as root via: sudo -E sh '{{.Path}}'
 # Env vars injected by Packer: REGION, ECR_REPO_URL, GRAMPS_WEB_VERSION, BUILDER_SSM
 # Files staged under /tmp: everything the file provisioner in
@@ -37,17 +37,6 @@ install_packages() {
   systemctl start docker
   log "Docker: $(docker --version)"
   log "Compose: $(docker compose version)"
-}
-
-# Prod instances live until reclaimed, so the image patches itself between
-# rebuilds: security updates only, no reboot (a kernel update waits for the
-# next replacement).
-install_security_updates() {
-  log "Installing dnf-automatic..."
-  dnf install -y dnf-automatic
-  sed -i 's/^upgrade_type = .*/upgrade_type = security/' /etc/dnf/automatic.conf
-  sed -i 's/^apply_updates = .*/apply_updates = yes/' /etc/dnf/automatic.conf
-  systemctl enable dnf-automatic.timer
 }
 
 install_codedeploy_agent() {
@@ -272,7 +261,6 @@ cleanup() {
 main() {
   log "=== packer-install start ==="
   install_packages
-  install_security_updates
   install_codedeploy_agent
   install_cloudwatch_agent
   install_runtime_lib
