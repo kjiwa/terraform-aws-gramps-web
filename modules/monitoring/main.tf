@@ -1,7 +1,7 @@
 # Recorder (canary, alerts topic, episodes and Spot logs, change log) and the
-# backup alert, disk alarm and dashboard live in the status-page modules.
+# backup alert and disk alarm live in the status-page modules.
 module "availability" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/availability?ref=3c3a32b052f9305f36f232c52a758a06935109b8" # v0.16.1
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/availability?ref=7ae32b62eeb3896169348570a73b2c4d2bebd6a2" # v0.18.0
 
   name_prefix      = "gramps-web"
   metric_namespace = "GrampsWeb"
@@ -22,7 +22,7 @@ module "availability" {
 }
 
 module "host_alarms" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/host-alarms?ref=3c3a32b052f9305f36f232c52a758a06935109b8" # v0.16.1
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/host-alarms?ref=7ae32b62eeb3896169348570a73b2c4d2bebd6a2" # v0.18.0
 
   name_prefix      = "gramps-web"
   metric_namespace = "GrampsWeb"
