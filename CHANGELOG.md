@@ -2,6 +2,21 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.14.0] - 2026-12-25
+
+### Removed
+
+- `dnf-automatic` from the base AMI and its smoke check. AL2023 holds a running instance at its image's repository version, so it installed nothing; the image is the patch path.
+
+### Changed
+
+- terraform-aws-status-page v0.18.1 (`7fc1dab`), pinned by commit SHA with the tag in a trailing comment. The status function runs at 1024 MB and reads CodeDeploy deployment details concurrently, so an uncached status request takes under 5 s, not 7 to 9.
+- Move `source_branch` along with the tag (`release-1.14`).
+
+### Upgrade
+
+- `terraform init -upgrade`, then apply. The plan changes the status function, the pipeline's source branch and the build projects' environment. It changes no launch template or Auto Scaling group, so it starts no instance refresh. No deploy is needed. The next AMI build produces an image without the timer; a running instance keeps its inert timer until it is replaced.
+
 ## [1.13.0] - 2026-12-24
 
 ### Changed

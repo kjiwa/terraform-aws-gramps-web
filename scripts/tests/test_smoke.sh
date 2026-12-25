@@ -33,15 +33,14 @@ STUB
 chmod +x "$WORK/bin/"*
 PATH="$WORK/bin:$PATH"
 
-# A complete image: the baked scripts and dnf-automatic configured.
+# A complete image: the baked scripts.
 build_root() {
   rm -rf "$WORK/root"
-  mkdir -p "$WORK/root/usr/local/bin" "$WORK/root/etc/dnf"
+  mkdir -p "$WORK/root/usr/local/bin"
   for _bin in gramps-spot-drain gramps-health-watchdog gramps-rightsize-watchdog keel-rightsize-check; do
     printf '#!/bin/sh\n' >"$WORK/root/usr/local/bin/$_bin"
     chmod +x "$WORK/root/usr/local/bin/$_bin"
   done
-  printf '[commands]\nupgrade_type = security\napply_updates = yes\n' >"$WORK/root/etc/dnf/automatic.conf"
 }
 
 # run_smoke [VAR=value...] -- IMAGES...: prints the output and the exit status.
@@ -67,9 +66,6 @@ main() {
     "$(run_smoke STUB_MISSING_IMAGE=nginx:1.30 -- valkey:9 nginx:1.30 | grep -c 'image nginx:1.30 is not present')"
   assert_eq "a unit that is not enabled is named" "1" \
     "$(run_smoke STUB_DISABLED=gramps-health-watchdog.timer -- valkey:9 | grep -c 'gramps-health-watchdog.timer is not enabled')"
-  assert_eq "dnf-automatic must be set to security updates" "1" \
-    "$(sed -i.bak 's/upgrade_type = security/upgrade_type = default/' "$WORK/root/etc/dnf/automatic.conf"; run_smoke -- valkey:9 | grep -c 'dnf-automatic is not set')"
-  build_root
   rm "$WORK/root/usr/local/bin/gramps-spot-drain"
   assert_eq "a missing installed script is named" "1" \
     "$(run_smoke -- valkey:9 | grep -c 'gramps-spot-drain is not installed')"

@@ -4,8 +4,7 @@
 # missing, naming each:
 #   - docker.service is active;
 #   - every image given as an argument is in the local image store;
-#   - the baked scripts are installed and their units enabled;
-#   - dnf-automatic applies security updates.
+#   - the baked scripts are installed and their units enabled.
 # It does not boot the finished AMI: cloud-init, user data, the volume attach
 # and the app starting are left to the first launch.
 #
@@ -16,7 +15,7 @@ set -eu
 
 readonly SMOKE_ROOT="${SMOKE_ROOT:-}"
 readonly SCRIPTS="gramps-spot-drain gramps-health-watchdog gramps-rightsize-watchdog keel-rightsize-check"
-readonly UNITS="gramps-spot-drain.service gramps-health-watchdog.timer gramps-rightsize-watchdog.timer dnf-automatic.timer codedeploy-agent.service amazon-ssm-agent.service"
+readonly UNITS="gramps-spot-drain.service gramps-health-watchdog.timer gramps-rightsize-watchdog.timer codedeploy-agent.service amazon-ssm-agent.service"
 
 FAILURES=0
 
@@ -47,12 +46,6 @@ check_units() {
   done
 }
 
-check_dnf_automatic() {
-  _check_dnf_conf="$SMOKE_ROOT/etc/dnf/automatic.conf"
-  { grep -q '^upgrade_type = security$' "$_check_dnf_conf" && grep -q '^apply_updates = yes$' "$_check_dnf_conf"; } 2>/dev/null ||
-    fail "dnf-automatic is not set to apply security updates"
-}
-
 main() {
   if [ "$#" -eq 0 ]; then
     echo "usage: $0 IMAGE..." >&2
@@ -62,12 +55,11 @@ main() {
   check_images "$@"
   check_scripts
   check_units
-  check_dnf_automatic
   if [ "$FAILURES" -ne 0 ]; then
     echo "[smoke] $FAILURES check(s) failed" >&2
     exit 1
   fi
-  echo "[smoke] ok: docker active, $# image(s), $(echo "$SCRIPTS" | wc -w | tr -d ' ') scripts, $(echo "$UNITS" | wc -w | tr -d ' ') units, dnf-automatic"
+  echo "[smoke] ok: docker active, $# image(s), $(echo "$SCRIPTS" | wc -w | tr -d ' ') scripts, $(echo "$UNITS" | wc -w | tr -d ' ') units"
 }
 
 main "$@"
