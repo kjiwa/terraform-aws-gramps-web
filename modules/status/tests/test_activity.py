@@ -115,15 +115,50 @@ def test_user_row_shows_the_last_date_and_role():
         users=[user("a", "ada", "Ada Example", role=4)],
     )
     assert facts["rows"][6:] == [
-        {"label": "Ada Example", "value": "2026-06-12", "caption": "owner"}
+        {"label": "Ada Example", "value": "2026-06-12 UTC", "caption": "owner"}
     ]
+
+
+def test_shared_full_names_carry_the_username():
+    facts, _ = collect(
+        users=[
+            user("a", "ada", "Ada Example"),
+            user("b", "ada2", "ada example"),
+            user("c", "cy", "Cy Example"),
+        ]
+    )
+    assert [r["label"] for r in facts["rows"][6:]] == [
+        "Ada Example (ada)",
+        "ada example (ada2)",
+        "Cy Example",
+    ]
+
+
+def test_username_label_shared_with_a_full_name_stays_bare():
+    facts, _ = collect(users=[user("a", "sam"), user("b", "other", "sam")])
+    assert [r["label"] for r in facts["rows"][6:]] == ["sam", "sam (other)"]
+
+
+def test_user_labels_are_unique():
+    users = [user("a", "ada", "Ada"), user("b", "bea", "Ada"), user("c", "Ada")]
+    facts, _ = collect(users=users)
+    labels = [r["label"] for r in facts["rows"]]
+    assert len(set(labels)) == len(labels)
+
+
+def test_count_rows_say_what_they_measure():
+    facts, _ = collect()
+    captions = {row["label"]: row.get("caption") for row in facts["rows"]}
+    assert "session" in captions["Active in 24 hours"]
+    assert "accepted" in captions["Sign-ins in 30 days"]
+    assert "refused" in captions["Failed sign-ins in 30 days"]
 
 
 @pytest.mark.parametrize("full_name", ["", None])
 def test_username_stands_in_for_an_empty_full_name(full_name):
     facts, _ = collect(users=[user("a", "ada", full_name, role=9)])
     assert facts["rows"][6]["label"] == "ada"
-    assert facts["rows"][6]["caption"] == "9"
+    assert facts["rows"][6]["caption"] == "role 9"
 
 
 def test_users_sort_by_recency_then_label_for_the_inactive():
@@ -182,13 +217,15 @@ def test_users_request_carries_the_callers_token():
 )
 def test_failed_users_call_keeps_the_counts(urlopen, capsys):
     facts, _ = collect(fake_logs(last=[("a", stamp(hours=1))]), **urlopen)
-    assert [row["label"] for row in facts["rows"]] == COUNT_LABELS
+    assert [row["label"] for row in facts["rows"]] == COUNT_LABELS + ["Users"]
+    assert facts["rows"][-1]["value"] == "Unavailable"
+    assert facts["rows"][-1]["caption"]
     assert "users_failed" in json.loads(capsys.readouterr().out)
 
 
 def test_missing_token_keeps_the_counts_without_a_call(capsys):
     facts, m = collect(token=None)
-    assert [row["label"] for row in facts["rows"]] == COUNT_LABELS
+    assert [row["label"] for row in facts["rows"]] == COUNT_LABELS + ["Users"]
     m.assert_not_called()
     assert "users_failed" in json.loads(capsys.readouterr().out)
 

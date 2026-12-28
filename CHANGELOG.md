@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.15.1] - 2026-12-28
+
+### Changed
+
+- The Activity card: users who share a full name carry their username in brackets; the count rows have captions that say what they measure; dates read `UTC`; a Users row reads "Unavailable" when the site's user list cannot be read, where the rows used to vanish; and a role the module does not know reads `role <n>`.
+
+### Upgrade
+
+- Move the module ref to `v1.15.1`; `source_branch` stays `release-1.15`, which moves with the tag. `terraform init`, then apply: the plan changes the status function only.
+
 ## [1.15.0] - 2026-12-28
 
 ### Added
