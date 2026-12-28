@@ -139,6 +139,7 @@ module "status" {
   gramps_web_version     = var.gramps.version
   monthly_budget_usd     = var.monthly_budget_usd
   cost_enabled           = var.status.cost
+  oidc_providers         = [for name, provider in var.oidc : name if provider != null]
   host_metrics_enabled   = var.status.host_metrics
   volume_metrics_enabled = var.status.volume_metrics
   public_reliability     = var.status.public_reliability

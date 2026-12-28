@@ -137,6 +137,16 @@ def test_activity_section_passes_the_callers_token(no_token):
     assert site_url == "https://gramps.example.org"
     assert role_names[4] == "owner"
     assert now.tzinfo is not None
+    assert collect.call_args.kwargs == {"providers": ["google", "microsoft"]}
+
+
+def test_no_oidc_providers_reach_collect_as_an_empty_list():
+    with (
+        mock.patch.object(plugin, "OIDC_PROVIDERS", ""),
+        mock.patch.object(plugin.activity, "collect") as collect,
+    ):
+        plugin.sections()["activity"]()
+    assert collect.call_args.kwargs == {"providers": []}
 
 
 def test_activity_section_is_absent_without_a_log_group():

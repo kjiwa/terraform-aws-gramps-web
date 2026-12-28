@@ -123,3 +123,30 @@ run "user_activity_on_lets_the_plugin_query_that_group_only" {
     error_message = "The plugin must be told which group to query."
   }
 }
+
+run "no_oidc_provider_tells_the_plugin_of_none" {
+  command = plan
+  module {
+    source = "./modules/status"
+  }
+
+  assert {
+    condition     = local.oidc_providers_env == ""
+    error_message = "The plugin must see no sign-in provider."
+  }
+}
+
+run "oidc_providers_reach_the_plugin" {
+  command = plan
+  module {
+    source = "./modules/status"
+  }
+  variables {
+    oidc_providers = ["google", "microsoft"]
+  }
+
+  assert {
+    condition     = local.oidc_providers_env == "google,microsoft"
+    error_message = "The plugin must be told which providers are configured."
+  }
+}

@@ -30,11 +30,20 @@ def user(user_id, name, full_name="", role=3):
     return {"user_id": user_id, "name": name, "full_name": full_name, "role": role}
 
 
-def fake_logs(last=(), statuses=(), state="Complete"):
-    """A Logs client answering the two queries from (user, last) and (status, n)."""
+TOKEN = "/api/token/"
+GOOGLE = "/api/oidc/callback/google"
+MICROSOFT = "/api/oidc/callback/microsoft"
+BOTH = ("google", "microsoft")
+
+
+def fake_logs(last=(), sign_ins=(), state="Complete"):
+    """A Logs client answering the two queries from (user, last) and
+    (uri, status, n)."""
     results = {
         activity.LAST_ACTIVE_QUERY: [{"user": u, "last": at} for u, at in last],
-        activity.SIGN_IN_QUERY: [{"status": s, "n": str(n)} for s, n in statuses],
+        activity.SIGN_IN_QUERY: [
+            {"uri": uri, "status": s, "n": str(n)} for uri, s, n in sign_ins
+        ],
     }
     client = mock.MagicMock()
     client.start_query.side_effect = lambda **kw: {"queryId": kw["queryString"]}
@@ -57,13 +66,14 @@ def respond(body):
     return resp
 
 
-def collect(client=None, users=(), token="tok", **urlopen):
+def collect(client=None, users=(), token="tok", providers=(), **urlopen):
     urlopen = urlopen or {"return_value": respond(list(users))}
     with (
         mock.patch.object(activity, "logs_client", return_value=client or fake_logs()),
         mock.patch.object(activity.urllib.request, "urlopen", **urlopen) as m,
     ):
-        facts = activity.collect(GROUP, token, SITE_URL, ROLE_NAMES, NOW)
+        configured = {"providers": providers} if providers else {}
+        facts = activity.collect(GROUP, token, SITE_URL, ROLE_NAMES, NOW, **configured)
     return facts, m
 
 
@@ -202,16 +212,103 @@ def test_unmatched_user_is_counted_without_a_row():
     assert [r["label"] for r in inactive(facts)] == ["ada"]
 
 
-def test_sign_in_counts_by_status():
-    facts, _ = collect(fake_logs(statuses=[("200", 12), ("403", 3), ("429", 7)]))
-    assert values(facts)["Sign-ins in 30 days"] == 12
-    assert values(facts)["Failed sign-ins in 30 days"] == 3
+def sign_in_rows(**kwargs):
+    facts, _ = collect(**kwargs)
+    return facts["rows"][4:6]
+
+
+def row(label, value, caption):
+    return {"label": label, "value": value, "caption": caption}
+
+
+def test_without_providers_the_rows_are_password_only():
+    client = fake_logs(
+        sign_ins=[(TOKEN, "200", 12), (TOKEN, "403", 3), (TOKEN, "429", 7)]
+    )
+    assert sign_in_rows(client=client) == [
+        row("Sign-ins in 30 days", 12, "Password sign-ins the site accepted."),
+        row("Failed sign-ins in 30 days", 3, "Password sign-ins the site refused."),
+    ]
 
 
 def test_sign_in_counts_are_zero_without_lines():
-    facts, _ = collect()
-    assert values(facts)["Sign-ins in 30 days"] == 0
-    assert values(facts)["Failed sign-ins in 30 days"] == 0
+    assert [r["value"] for r in sign_in_rows()] == [0, 0]
+
+
+def test_configured_providers_without_lines_show_zeros():
+    assert sign_in_rows(providers=BOTH) == [
+        row(
+            "Sign-ins in 30 days",
+            0,
+            "Accepted by the site: 0 by password, 0 with Google, 0 with Microsoft.",
+        ),
+        row(
+            "Failed sign-ins in 30 days",
+            0,
+            "Refused or failed: 0 by password, 0 with Google, 0 with Microsoft.",
+        ),
+    ]
+
+
+def test_totals_cover_every_method_and_the_captions_split_them():
+    client = fake_logs(
+        sign_ins=[
+            (MICROSOFT, "302", 2),
+            (TOKEN, "200", 9),
+            (TOKEN, "403", 1),
+            (TOKEN, "429", 5),
+            (GOOGLE, "302", 3),
+            (MICROSOFT, "401", 2),
+            (MICROSOFT, "200", 1),
+        ]
+    )
+    assert sign_in_rows(client=client, providers=BOTH) == [
+        row(
+            "Sign-ins in 30 days",
+            14,
+            "Accepted by the site: 9 by password, 3 with Google, 2 with Microsoft.",
+        ),
+        row(
+            "Failed sign-ins in 30 days",
+            4,
+            "Refused or failed: 1 by password, 0 with Google, 3 with Microsoft.",
+        ),
+    ]
+
+
+@pytest.mark.parametrize("status", ["200", "400", "401", "429"])
+def test_every_other_callback_status_is_a_failure(status):
+    client = fake_logs(sign_ins=[(GOOGLE, status, 4)])
+    rows = sign_in_rows(client=client, providers=("google",))
+    assert [r["value"] for r in rows] == [0, 4]
+
+
+def test_provider_lines_are_counted_after_the_provider_is_removed():
+    client = fake_logs(sign_ins=[(GOOGLE, "302", 3)])
+    accepted, failed = sign_in_rows(client=client)
+    assert accepted["value"] == 3
+    assert accepted["caption"] == (
+        "Accepted by the site: 0 by password, 3 with Google."
+    )
+    assert failed["caption"] == "Refused or failed: 0 by password, 0 with Google."
+
+
+def test_unconfigured_providers_follow_the_configured_ones():
+    client = fake_logs(
+        sign_ins=[("/api/oidc/callback/github", "302", 1), (GOOGLE, "302", 2)]
+    )
+    accepted, _ = sign_in_rows(client=client, providers=("microsoft",))
+    assert accepted["value"] == 3
+    assert accepted["caption"] == (
+        "Accepted by the site: 0 by password, 0 with Microsoft,"
+        " 1 with github, 2 with Google."
+    )
+
+
+def test_sign_in_query_covers_password_and_provider_lines():
+    assert 'uri = "/api/token/"' in activity.SIGN_IN_QUERY
+    assert 'uri like "/api/oidc/callback/"' in activity.SIGN_IN_QUERY
+    assert "by uri, status" in activity.SIGN_IN_QUERY
 
 
 def test_users_request_carries_the_callers_token():

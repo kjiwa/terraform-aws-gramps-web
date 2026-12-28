@@ -61,6 +61,7 @@ module "core" {
     MIN_ROLE                = var.min_role
     GRAMPS_WEB_VERSION      = var.gramps_web_version
     USER_ACTIVITY_LOG_GROUP = local.user_activity_log_group_env
+    OIDC_PROVIDERS          = local.oidc_providers_env
   }
 
   config_js = templatefile("${path.module}/config.js.tpl", { disabled = var.disabled_panels })
@@ -84,4 +85,5 @@ data "aws_iam_policy_document" "user_activity" {
 locals {
   plugin_policy_json          = one(data.aws_iam_policy_document.user_activity[*].json)
   user_activity_log_group_env = var.user_activity_log_group == null ? "" : var.user_activity_log_group
+  oidc_providers_env          = join(",", var.oidc_providers)
 }
