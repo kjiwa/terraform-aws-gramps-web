@@ -292,7 +292,7 @@ variable "gramps" {
 }
 
 variable "status" {
-  description = "Operational status page at /_status (object); off unless enabled. min_role is the lowest Gramps Web role that may view it (nobody locks it). host_metrics adds disk and memory panels and a disk alarm, billed per custom metric and alarm per month. volume_metrics adds exact byte metrics, needs host_metrics and a base-AMI rebuild. cost adds a Cost Explorer panel at 0.01 USD per call on a Lambda cold start. public_reliability serves redacted uptime history at /_status/public and cannot combine with min_role nobody. The status Lambda reserves 10 concurrent executions and Lambda keeps 100 unreserved, so the account's Lambda concurrency quota must be at least 110; new accounts often start at 10, so request an increase first."
+  description = "Operational status page at /_status (object); off unless enabled. min_role is the lowest Gramps Web role that may view it (nobody locks it). host_metrics adds disk and memory panels and a disk alarm, billed per custom metric and alarm per month. volume_metrics adds exact byte metrics, needs host_metrics and a base-AMI rebuild. cost adds a Cost Explorer panel at 0.01 USD per call on a Lambda cold start. public_reliability serves redacted uptime history at /_status/public and cannot combine with min_role nobody. user_activity adds a card of each user's last activity and sign-in counts, from proxy token requests kept 365 days in CloudWatch and billed per GB stored and scanned; it needs min_role owner or admin, takes effect at the next deploy and needs an AMI built at or after this release. The status Lambda reserves 10 concurrent executions and Lambda keeps 100 unreserved, so the account's Lambda concurrency quota must be at least 110; new accounts often start at 10, so request an increase first."
   type = object({
     enabled            = optional(bool, false)
     min_role           = optional(string, "owner")
@@ -300,6 +300,7 @@ variable "status" {
     volume_metrics     = optional(bool, false)
     cost               = optional(bool, false)
     public_reliability = optional(bool, false)
+    user_activity      = optional(bool, false)
   })
   default = {}
   validation {
@@ -313,6 +314,14 @@ variable "status" {
   validation {
     condition     = !var.status.volume_metrics || var.status.host_metrics
     error_message = "status.volume_metrics requires status.host_metrics, because the byte series ship inside the host metrics payload."
+  }
+  validation {
+    condition     = !var.status.user_activity || var.status.enabled
+    error_message = "status.user_activity requires status.enabled, because the status page is the only reader of the activity log."
+  }
+  validation {
+    condition     = !var.status.user_activity || contains(["owner", "admin"], var.status.min_role)
+    error_message = "status.user_activity requires status.min_role owner or admin, because the card lists every user and is cached across viewers."
   }
 }
 

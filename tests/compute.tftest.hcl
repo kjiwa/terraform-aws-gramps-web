@@ -326,3 +326,65 @@ run "origin_secret_values_must_be_map_safe" {
   }
   expect_failures = [var.origin_secret_extra]
 }
+
+run "user_activity_off_publishes_only_the_switch" {
+  command = plan
+  module {
+    source = "./modules/compute"
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_log_group.user_activity) == 0 && output.user_activity_log_group_name == null
+    error_message = "No activity log group without user_activity."
+  }
+  assert {
+    condition     = !anytrue([for s in data.aws_iam_policy_document.instance.statement : s.sid == "UserActivityLogs"])
+    error_message = "No write grant for the activity log without user_activity."
+  }
+  assert {
+    condition     = aws_ssm_parameter.user_activity.name == "/gramps-web/prod/user-activity" && aws_ssm_parameter.user_activity.value == "off"
+    error_message = "The deploy hook must read off at /gramps-web/<env>/user-activity."
+  }
+}
+
+run "user_activity_on_creates_the_group_the_grant_and_the_switch" {
+  command = plan
+  module {
+    source = "./modules/compute"
+  }
+  variables {
+    user_activity = true
+  }
+  override_resource {
+    target          = aws_cloudwatch_log_group.user_activity
+    override_during = plan
+    values = {
+      arn = "arn:aws:logs:us-east-1:123456789012:log-group:/gramps-web/user-activity"
+    }
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.user_activity[0].name == "/gramps-web/user-activity" && aws_cloudwatch_log_group.user_activity[0].retention_in_days == 365
+    error_message = "The activity log group must carry the name the AMI's agent writes to, kept 365 days."
+  }
+  assert {
+    condition     = output.user_activity_log_group_name == "/gramps-web/user-activity"
+    error_message = "The status module reads the group name from this output."
+  }
+  assert {
+    condition = anytrue([
+      for s in data.aws_iam_policy_document.instance.statement :
+      s.sid == "UserActivityLogs" &&
+      s.actions == toset(["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"]) &&
+      s.resources == toset([
+        "arn:aws:logs:us-east-1:123456789012:log-group:/gramps-web/user-activity",
+        "arn:aws:logs:us-east-1:123456789012:log-group:/gramps-web/user-activity:*",
+      ])
+    ])
+    error_message = "The instance role must be able to write the activity log group, and that group alone."
+  }
+  assert {
+    condition     = aws_ssm_parameter.user_activity.value == "on"
+    error_message = "The switch must read on."
+  }
+}

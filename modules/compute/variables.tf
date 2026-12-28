@@ -209,6 +209,12 @@ variable "status_host_metrics" {
   default     = false
 }
 
+variable "user_activity" {
+  description = "If true, creates the /gramps-web/user-activity log group, lets the instance role write it, and publishes on to the user-activity SSM parameter, which the deploy hook reads to turn the proxy's activity log on. The status page's Activity card reads the group (status.user_activity in the root variables)."
+  type        = bool
+  default     = false
+}
+
 variable "status_volume_metrics" {
   description = "If true (and status_host_metrics is also true), the instance publishes DiskUsedBytes/DiskTotalBytes for both the data volume and root, each with a Mount=data|root dimension, instead of a single DiskUsedPercent for the data volume. Read by build/ami/health-watchdog.sh from the instance_runtime SSM parameter (ssm.tf); takes effect only once an instance is running an AMI built after this flag existed (the script is Packer-baked). Consumed by the status page's Storage panel (status.volume_metrics in the root variables); off by default, matching that panel's default."
   type        = bool

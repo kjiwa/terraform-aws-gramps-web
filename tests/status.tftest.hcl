@@ -80,3 +80,46 @@ run "page_title_names_the_product" {
     error_message = "config.js must set the page title, or the status page falls back to the bare 'Status' and the tab and heading name no product."
   }
 }
+
+run "user_activity_off_attaches_no_plugin_policy" {
+  command = plan
+  module {
+    source = "./modules/status"
+  }
+
+  assert {
+    condition     = length(data.aws_iam_policy_document.user_activity) == 0 && local.plugin_policy_json == null
+    error_message = "No plugin policy without an activity log group."
+  }
+  assert {
+    condition     = local.user_activity_log_group_env == ""
+    error_message = "The plugin must see no activity log group."
+  }
+}
+
+run "user_activity_on_lets_the_plugin_query_that_group_only" {
+  command = plan
+  module {
+    source = "./modules/status"
+  }
+  variables {
+    user_activity_log_group = "/gramps-web/user-activity"
+  }
+
+  assert {
+    condition = (
+      length(data.aws_iam_policy_document.user_activity[0].statement) == 1 &&
+      data.aws_iam_policy_document.user_activity[0].statement[0].actions == toset(["logs:StartQuery", "logs:GetQueryResults"]) &&
+      data.aws_iam_policy_document.user_activity[0].statement[0].resources == toset(["arn:aws:logs:us-east-1:123456789012:log-group:/gramps-web/user-activity:*"])
+    )
+    error_message = "The plugin policy must allow Logs Insights queries on the activity log group alone."
+  }
+  assert {
+    condition     = local.plugin_policy_json == data.aws_iam_policy_document.user_activity[0].json
+    error_message = "The query grant must be the plugin policy the core attaches."
+  }
+  assert {
+    condition     = local.user_activity_log_group_env == "/gramps-web/user-activity"
+    error_message = "The plugin must be told which group to query."
+  }
+}

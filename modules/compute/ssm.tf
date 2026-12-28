@@ -68,6 +68,17 @@ resource "aws_ssm_parameter" "origin_secret_mode" {
   }
 }
 
+resource "aws_ssm_parameter" "user_activity" {
+  name        = "/gramps-web/${var.env}/user-activity"
+  description = "on: the proxy logs token requests for the status page's Activity card. off: it does not."
+  type        = "String"
+  value       = var.user_activity ? "on" : "off"
+
+  tags = {
+    Name = "gramps-web-user-activity"
+  }
+}
+
 # Gramps Web's frontend runtime config (window.grampsjsConfig -- see the root
 # frontend variable in variables.tf for the full
 # option-by-option rationale). Built by merging conditional single-key maps

@@ -57,6 +57,11 @@ output "instance_role_arn" {
   value       = aws_iam_role.instance.arn
 }
 
+output "user_activity_log_group_name" {
+  description = "Name of the activity log group, null without user_activity. Read by the status module."
+  value       = one(aws_cloudwatch_log_group.user_activity[*].name)
+}
+
 output "origin_secret" {
   description = "Shared secret CloudFront sends in X-Origin-Verify. Read by modules/edge."
   value       = local.origin_secret

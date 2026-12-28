@@ -191,6 +191,12 @@ variable "spot_interruptions_log_group" {
   type        = string
 }
 
+variable "user_activity_log_group" {
+  description = "Name of the log group holding the proxy's token requests (modules/compute output). The plugin queries it for the Activity card; null adds no grant and no card."
+  type        = string
+  default     = null
+}
+
 variable "disabled_panels" {
   description = "Panel keys the shell hides before its first data fetch resolves, written into config.js."
   type        = list(string)
