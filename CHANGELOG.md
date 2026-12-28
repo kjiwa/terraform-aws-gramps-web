@@ -2,6 +2,17 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.15.2] - 2026-12-28
+
+### Changed
+
+- The Activity card folds the users with no activity into one closed group, "No activity in 365 days (N)", each row a name and its role. The count rows and the users with activity stay open.
+- The status page core moves to status-page `v0.19.0`, which adds the groups.
+
+### Upgrade
+
+- Move the module ref to `v1.15.2`; `source_branch` stays `release-1.15`. `terraform init`, then apply: the plan changes the status function and the page's shell object.
+
 ## [1.15.1] - 2026-12-28
 
 ### Changed

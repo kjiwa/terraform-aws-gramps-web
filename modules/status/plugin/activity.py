@@ -58,15 +58,15 @@ def collect(log_group, token, site_url, role_names, now):
     """The card's Facts dict; a failed query raises, a failed user list does not."""
     last_active, sign_ins = read_log(log_group, now)
     users = fetch_users(token, site_url)
+    active, inactive = (
+        ([USERS_UNAVAILABLE], [])
+        if users is None
+        else user_rows(users, last_active, role_names)
+    )
     return {
         "title": "Activity",
-        "rows": window_rows(last_active, now)
-        + sign_in_rows(sign_ins)
-        + (
-            [USERS_UNAVAILABLE]
-            if users is None
-            else user_rows(users, last_active, role_names)
-        ),
+        "rows": window_rows(last_active, now) + sign_in_rows(sign_ins) + active,
+        "groups": inactive_groups(inactive),
     }
 
 
@@ -182,14 +182,32 @@ def sign_in_rows(sign_ins):
 
 
 def user_rows(users, last_active, role_names):
-    """One row per user, most recently active first, then the rest by label."""
+    """(Users with activity, most recent first; the rest, by label)."""
     entries = [
-        (last_active.get(u["user_id"]), label, u["role"])
+        (
+            last_active.get(u["user_id"]),
+            label,
+            role_names.get(u["role"], f"role {u['role']}"),
+        )
         for u, label in zip(users, user_labels(users))
     ]
     active = sorted((e for e in entries if e[0]), key=lambda e: e[0], reverse=True)
     inactive = sorted((e for e in entries if not e[0]), key=lambda e: e[1].casefold())
-    return [user_row(*entry, role_names) for entry in active + inactive]
+    return (
+        [
+            {"label": label, "value": f"{last:%Y-%m-%d} UTC", "caption": role}
+            for last, label, role in active
+        ],
+        [{"label": label, "value": role} for _, label, role in inactive],
+    )
+
+
+def inactive_groups(rows):
+    if not rows:
+        return []
+    return [
+        {"title": f"No activity in {LOOKBACK_DAYS} days ({len(rows)})", "rows": rows}
+    ]
 
 
 def user_labels(users):
@@ -202,13 +220,3 @@ def user_labels(users):
         else name
         for u, name in zip(users, names)
     ]
-
-
-def user_row(last, label, role, role_names):
-    return {
-        "label": label,
-        "value": f"{last:%Y-%m-%d} UTC"
-        if last
-        else f"No activity in {LOOKBACK_DAYS} days",
-        "caption": role_names.get(role, f"role {role}"),
-    }

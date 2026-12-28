@@ -4,7 +4,7 @@ Hosted zone, cost budget, and audit trail from [terraform-aws-keel](https://gith
 
 ```hcl
 module "gramps_web" {
-  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.15.1"
+  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.15.2"
   repo_url      = "https://github.com/<you>/terraform-aws-gramps-web"
   source_branch = "release-1.15"
   providers = {

@@ -71,6 +71,12 @@ def values(facts):
     return {row["label"]: row["value"] for row in facts["rows"]}
 
 
+def inactive(facts):
+    """The rows of the card's one group."""
+    (group,) = facts["groups"]
+    return group["rows"]
+
+
 def test_windows_derive_from_last_active_times():
     last = [
         ("a", stamp(hours=1)),
@@ -84,6 +90,7 @@ def test_windows_derive_from_last_active_times():
     assert facts["title"] == "Activity"
     assert [row["label"] for row in facts["rows"]] == COUNT_LABELS
     assert [row["value"] for row in facts["rows"]][:4] == [2, 4, 5, 6]
+    assert facts["groups"] == []
 
 
 def test_queries_cover_their_lookback():
@@ -117,6 +124,7 @@ def test_user_row_shows_the_last_date_and_role():
     assert facts["rows"][6:] == [
         {"label": "Ada Example", "value": "2026-06-12 UTC", "caption": "owner"}
     ]
+    assert facts["groups"] == []
 
 
 def test_shared_full_names_carry_the_username():
@@ -127,7 +135,7 @@ def test_shared_full_names_carry_the_username():
             user("c", "cy", "Cy Example"),
         ]
     )
-    assert [r["label"] for r in facts["rows"][6:]] == [
+    assert [r["label"] for r in inactive(facts)] == [
         "Ada Example (ada)",
         "ada example (ada2)",
         "Cy Example",
@@ -136,13 +144,14 @@ def test_shared_full_names_carry_the_username():
 
 def test_username_label_shared_with_a_full_name_stays_bare():
     facts, _ = collect(users=[user("a", "sam"), user("b", "other", "sam")])
-    assert [r["label"] for r in facts["rows"][6:]] == ["sam", "sam (other)"]
+    assert [r["label"] for r in inactive(facts)] == ["sam", "sam (other)"]
 
 
 def test_user_labels_are_unique():
     users = [user("a", "ada", "Ada"), user("b", "bea", "Ada"), user("c", "Ada")]
-    facts, _ = collect(users=users)
-    labels = [r["label"] for r in facts["rows"]]
+    facts, _ = collect(fake_logs(last=[("a", stamp(days=1))]), users=users)
+    labels = [r["label"] for r in facts["rows"] + inactive(facts)]
+    assert len(labels) == len(COUNT_LABELS) + len(users)
     assert len(set(labels)) == len(labels)
 
 
@@ -157,11 +166,10 @@ def test_count_rows_say_what_they_measure():
 @pytest.mark.parametrize("full_name", ["", None])
 def test_username_stands_in_for_an_empty_full_name(full_name):
     facts, _ = collect(users=[user("a", "ada", full_name, role=9)])
-    assert facts["rows"][6]["label"] == "ada"
-    assert facts["rows"][6]["caption"] == "role 9"
+    assert inactive(facts) == [{"label": "ada", "value": "role 9"}]
 
 
-def test_users_sort_by_recency_then_label_for_the_inactive():
+def test_active_users_sort_by_recency_and_the_rest_fold_into_a_group():
     facts, _ = collect(
         fake_logs(last=[("old", stamp(days=40)), ("new", stamp(days=2))]),
         users=[
@@ -172,9 +180,17 @@ def test_users_sort_by_recency_then_label_for_the_inactive():
             user("a", "abe"),
         ],
     )
-    rows = facts["rows"][6:]
-    assert [r["label"] for r in rows] == ["nina", "olive", "abe", "Bea", "zed"]
-    assert [r["value"] for r in rows][2:] == ["No activity in 365 days"] * 3
+    assert [r["label"] for r in facts["rows"][6:]] == ["nina", "olive"]
+    assert facts["groups"] == [
+        {
+            "title": "No activity in 365 days (3)",
+            "rows": [
+                {"label": "abe", "value": "editor"},
+                {"label": "Bea", "value": "editor"},
+                {"label": "zed", "value": "editor"},
+            ],
+        }
+    ]
 
 
 def test_unmatched_user_is_counted_without_a_row():
@@ -182,7 +198,8 @@ def test_unmatched_user_is_counted_without_a_row():
         fake_logs(last=[("gone", stamp(hours=1))]), users=[user("a", "ada")]
     )
     assert values(facts)["Active in 24 hours"] == 1
-    assert [r["label"] for r in facts["rows"][6:]] == ["ada"]
+    assert facts["rows"][6:] == []
+    assert [r["label"] for r in inactive(facts)] == ["ada"]
 
 
 def test_sign_in_counts_by_status():
@@ -220,6 +237,7 @@ def test_failed_users_call_keeps_the_counts(urlopen, capsys):
     assert [row["label"] for row in facts["rows"]] == COUNT_LABELS + ["Users"]
     assert facts["rows"][-1]["value"] == "Unavailable"
     assert facts["rows"][-1]["caption"]
+    assert facts["groups"] == []
     assert "users_failed" in json.loads(capsys.readouterr().out)
 
 
