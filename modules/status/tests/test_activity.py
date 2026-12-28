@@ -305,6 +305,14 @@ def test_unconfigured_providers_follow_the_configured_ones():
     )
 
 
+def test_caption_counts_group_thousands_like_the_values():
+    client = fake_logs(sign_ins=[(TOKEN, "200", 48213), (GOOGLE, "302", 1000)])
+    accepted, _ = sign_in_rows(client=client, providers=("google",))
+    assert accepted["caption"] == (
+        "Accepted by the site: 48,213 by password, 1,000 with Google."
+    )
+
+
 def test_sign_in_query_covers_password_and_provider_lines():
     assert 'uri = "/api/token/"' in activity.SIGN_IN_QUERY
     assert 'uri like "/api/oidc/callback/"' in activity.SIGN_IN_QUERY

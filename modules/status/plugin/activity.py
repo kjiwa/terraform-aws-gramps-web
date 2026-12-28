@@ -232,9 +232,9 @@ def sign_in_methods(counts, providers):
 
 def method_split(by_method):
     return ", ".join(
-        f"{n} by password"
+        f"{n:,} by password"
         if method == PASSWORD
-        else f"{n} with {PROVIDER_NAMES.get(method, method)}"
+        else f"{n:,} with {PROVIDER_NAMES.get(method, method)}"
         for method, n in by_method.items()
     )
 
