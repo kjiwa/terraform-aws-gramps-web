@@ -56,18 +56,17 @@ An outage is recorded only when the `site_down` alarm fires, so outages shorter 
 
 | Row | Value |
 |---|---|
-| Active in 24 hours, 7 days, 30 days, 365 days | Users with an accepted token refresh in the window. |
+| Active in 24 hours, 7 days, 30 days, 365 days | Users with an accepted token refresh in the window. The first row's caption says so on the page. |
 | Sign-ins in 30 days | Password sign-ins the app answered 200. |
 | Failed sign-ins in 30 days | Password sign-ins answered 403. |
-| One per user, most recently active first | The full name, or the username without one; the date of the last accepted token refresh, or "No activity in 365 days"; and the role. |
+| One per user, most recently active first | The full name, or the username without one, with the username in brackets when users share a name; the UTC date of the last accepted token refresh, or "No activity in 365 days"; and the role. |
 
 Limits:
 
 - A password sign-in is logged without a user and counts only in the sign-in rows. A user appears as active at the first token refresh. Access tokens last 15 minutes, and the app refreshes one that has expired or is about to, in the same visit or a later one.
 - Only refreshes answered 200 count as activity, because the token's subject is read without verifying its signature.
-- Dates are UTC.
 - The card is cached for 30 seconds across viewers.
-- A user who has since been deleted stays in the window counts but has no row. If `/api/users/` fails, the user rows are left out.
+- A user who has since been deleted stays in the window counts but has no row. If `/api/users/` fails, a Users row reads "Unavailable" in place of the user rows.
 
 **What is logged.** One line for each `POST /api/token/` and `POST /api/token/refresh/` on the public listener that passes the origin check: time, path, status, the user's GUID or `-`, and the browser family (Edge, Firefox, Chrome, Safari or other). CloudWatch keeps the lines for 365 days. The instance also keeps a local file, rotated monthly with two old copies.
 

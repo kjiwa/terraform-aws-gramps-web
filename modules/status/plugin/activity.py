@@ -2,6 +2,7 @@
 token requests and the site's own user list.
 """
 
+import collections
 import concurrent.futures
 import datetime
 import http.client
@@ -31,6 +32,16 @@ SIGN_IN_QUERY = (
     f'{PARSE_LINE} | filter uri = "/api/token/" | stats count(*) as n by status'
 )
 
+ACTIVE_CAPTION = (
+    "Users whose signed-in session renewed in the window."
+    " A new sign-in counts at its first renewal."
+)
+USERS_UNAVAILABLE = {
+    "label": "Users",
+    "value": "Unavailable",
+    "caption": "The site's user list could not be read.",
+}
+
 _logs = None
 
 
@@ -51,7 +62,11 @@ def collect(log_group, token, site_url, role_names, now):
         "title": "Activity",
         "rows": window_rows(last_active, now)
         + sign_in_rows(sign_ins)
-        + user_rows(users, last_active, role_names),
+        + (
+            [USERS_UNAVAILABLE]
+            if users is None
+            else user_rows(users, last_active, role_names)
+        ),
     }
 
 
@@ -111,9 +126,10 @@ def parse_sign_ins(rows):
 
 
 def fetch_users(token, site_url):
-    """Every user from GET /api/users/, or [] on any failure."""
+    """Every user from GET /api/users/, or None on any failure."""
     if not token:
-        return users_failed("no caller token")
+        users_failed("no caller token")
+        return None
     req = urllib.request.Request(
         f"{site_url}/api/users/",
         headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
@@ -122,19 +138,21 @@ def fetch_users(token, site_url):
         with urllib.request.urlopen(req, timeout=USERS_TIMEOUT_S) as resp:
             body = json.loads(resp.read().decode("utf-8"))
     except (OSError, ValueError, http.client.HTTPException) as e:
-        return users_failed(f"{type(e).__name__}: {e}")
+        users_failed(f"{type(e).__name__}: {e}")
+        return None
     if not isinstance(body, list):
-        return users_failed("/api/users/ response is not a list")
+        users_failed("/api/users/ response is not a list")
+        return None
     return body
 
 
 def users_failed(reason):
     print(json.dumps({"users_failed": reason}))
-    return []
 
 
 def window_rows(last_active, now):
-    return [
+    """One count per window; the first row's caption defines them all."""
+    rows = [
         {
             "label": f"Active in {window}",
             "value": sum(
@@ -144,6 +162,8 @@ def window_rows(last_active, now):
         }
         for window, days in WINDOW_DAYS.items()
     ]
+    rows[0]["caption"] = ACTIVE_CAPTION
+    return rows
 
 
 def sign_in_rows(sign_ins):
@@ -151,29 +171,44 @@ def sign_in_rows(sign_ins):
         {
             "label": f"Sign-ins in {SIGN_IN_DAYS} days",
             "value": sign_ins.get("200", 0),
+            "caption": "Password sign-ins the site accepted.",
         },
         {
             "label": f"Failed sign-ins in {SIGN_IN_DAYS} days",
             "value": sign_ins.get("403", 0),
+            "caption": "Password sign-ins the site refused.",
         },
     ]
 
 
 def user_rows(users, last_active, role_names):
     """One row per user, most recently active first, then the rest by label."""
-    entries = [(last_active.get(u["user_id"]), user_label(u), u["role"]) for u in users]
+    entries = [
+        (last_active.get(u["user_id"]), label, u["role"])
+        for u, label in zip(users, user_labels(users))
+    ]
     active = sorted((e for e in entries if e[0]), key=lambda e: e[0], reverse=True)
     inactive = sorted((e for e in entries if not e[0]), key=lambda e: e[1].casefold())
     return [user_row(*entry, role_names) for entry in active + inactive]
 
 
-def user_label(user):
-    return user.get("full_name") or user["name"]
+def user_labels(users):
+    """Each user's full name, or username; a name users share carries the username."""
+    names = [u.get("full_name") or u["name"] for u in users]
+    shared = collections.Counter(name.casefold() for name in names)
+    return [
+        f"{name} ({u['name']})"
+        if shared[name.casefold()] > 1 and name != u["name"]
+        else name
+        for u, name in zip(users, names)
+    ]
 
 
 def user_row(last, label, role, role_names):
     return {
         "label": label,
-        "value": f"{last:%Y-%m-%d}" if last else f"No activity in {LOOKBACK_DAYS} days",
-        "caption": role_names.get(role, str(role)),
+        "value": f"{last:%Y-%m-%d} UTC"
+        if last
+        else f"No activity in {LOOKBACK_DAYS} days",
+        "caption": role_names.get(role, f"role {role}"),
     }
