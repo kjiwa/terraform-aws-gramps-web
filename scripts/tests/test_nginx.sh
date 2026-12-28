@@ -146,6 +146,16 @@ check_unlogged() {
   assert_eq "GETs, other paths and the 8080 listener log nothing" "1" "$(($(log_count) - _check_unlogged_before))"
 }
 
+check_refused() {
+  _check_refused_before="$(log_count)"
+  assert_eq "a token POST without the secret: 403" "403" \
+    "$(probe "$TAG-remote" -X POST "https://$REMOTE_IP/api/token/")"
+  sleep 1
+  assert_eq "a refused request is not logged" "0" "$(($(log_count) - _check_refused_before))"
+  assert_eq "the same POST with the secret is logged" "/api/token/ 403 user=- client=other" \
+    "$(logged /api/token/ -A curl)"
+}
+
 check_switch_off() {
   printf 'default 0;\n' >"$WORK/activity.map"
   docker exec "$TAG-proxy" nginx -s reload >/dev/null 2>&1
@@ -164,6 +174,7 @@ check_activity() {
   check_client chrome "$UA_CHROME"
   check_client safari "$UA_SAFARI"
   check_unlogged
+  check_refused
   check_switch_off
 }
 

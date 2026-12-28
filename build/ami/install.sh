@@ -116,8 +116,7 @@ EOF
 }
 
 # The proxy writes /var/log/gramps/user-activity.log (nginx.conf) and holds it
-# open, so the rotation copies and truncates it. The package enables
-# logrotate.timer.
+# open, so the rotation copies and truncates it.
 install_activity_log_rotation() {
   log "Installing logrotate and the activity log's policy..."
   dnf install -y logrotate
@@ -131,6 +130,7 @@ install_activity_log_rotation() {
     notifempty
 }
 EOF
+  systemctl enable logrotate.timer
 }
 
 # $1 = source basename under /tmp (e.g. "health-watchdog"), $2 = installed

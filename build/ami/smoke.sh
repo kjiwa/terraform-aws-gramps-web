@@ -16,7 +16,7 @@ set -eu
 
 readonly SMOKE_ROOT="${SMOKE_ROOT:-}"
 readonly SCRIPTS="gramps-spot-drain gramps-health-watchdog gramps-rightsize-watchdog keel-rightsize-check"
-readonly UNITS="gramps-spot-drain.service gramps-health-watchdog.timer gramps-rightsize-watchdog.timer codedeploy-agent.service amazon-ssm-agent.service"
+readonly UNITS="gramps-spot-drain.service gramps-health-watchdog.timer gramps-rightsize-watchdog.timer codedeploy-agent.service amazon-ssm-agent.service logrotate.timer"
 
 FAILURES=0
 

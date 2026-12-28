@@ -69,6 +69,8 @@ main() {
     "$(run_smoke STUB_MISSING_IMAGE=nginx:1.30 -- valkey:9 nginx:1.30 | grep -c 'image nginx:1.30 is not present')"
   assert_eq "a unit that is not enabled is named" "1" \
     "$(run_smoke STUB_DISABLED=gramps-health-watchdog.timer -- valkey:9 | grep -c 'gramps-health-watchdog.timer is not enabled')"
+  assert_eq "a disabled logrotate timer is named" "1" \
+    "$(run_smoke STUB_DISABLED=logrotate.timer -- valkey:9 | grep -c 'logrotate.timer is not enabled')"
   rm "$WORK/root/usr/local/bin/gramps-spot-drain"
   assert_eq "a missing installed script is named" "1" \
     "$(run_smoke -- valkey:9 | grep -c 'gramps-spot-drain is not installed')"
