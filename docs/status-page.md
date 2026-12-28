@@ -4,7 +4,7 @@ Enabled with `status.enabled`. The page, the Lambda API, and the availability re
 
 What this module supplies:
 
-- `modules/status/plugin/plugin.py`, packaged into the core Lambda. It authenticates a caller by forwarding the token to the site's own `/api/users/-/` and adds a Release panel with the Gramps Web version.
+- `modules/status/plugin/plugin.py`, packaged into the core Lambda. It authenticates a caller by forwarding the token to the site's own `/api/users/-/` adds a Release panel with the Gramps Web version and, with `status.user_activity`, the [Activity card](#activity-card).
 - `modules/status/config.js.tpl`, rendered into the shell's `config.js`: path prefix, the `X-Gramps-Token` header, the Gramps Web token and theme keys in localStorage, the refresh call, the sign-in link, and the disabled panels.
 - The `status` input, whose `min_role` sets the lowest Gramps Web role that may view the gated routes.
 
@@ -20,7 +20,7 @@ Panel layout, ranges, the incident and change cards, and the shell's source live
 |---|---|---|
 | `/_status` | The shell is static and open; the page renders what the routes below allow. | |
 | `/_status/public` | Unauthenticated; exists only when `status.public_reliability` is true. Cached by CloudFront for up to five minutes. | Uptime ranges, incidents, deliberate changes, Spot warning times. Redacted by allowlist. |
-| `/_status/data` | Gramps Web sign-in with a role at or above `status.min_role`. | Everything public, plus host, storage, deployment, backups, the Release panel, and the optional Bedrock, cost, and host-metric panels. |
+| `/_status/data` | Gramps Web sign-in with a role at or above `status.min_role`. | Everything public, plus host, storage, deployment, backups, the Release panel, the optional [Activity card](#activity-card), and the optional Bedrock, cost, and host-metric panels. |
 | `/_status/series` | Same as `/_status/data`. | One panel for a panned time range. |
 
 Authentication forwards the caller's token to the site's own `/api/users/-/` and compares the returned role, so the authenticated routes stop working while the app is down. The public route has no dependency on the app, which is why it still renders during an outage. A panel whose AWS call fails degrades to an error note instead of failing the page, and a degraded public response is cached for ten seconds, not five minutes.
@@ -45,9 +45,40 @@ Instance IDs, instance types, zones, deployment IDs, and descriptions stay priva
 | Change log | The availability recorder's Lambda appends one line per finished CodeDeploy deployment and ASG instance refresh, from EventBridge events. | Changes. |
 | Spot interruption log | An EventBridge rule writes every EC2 Spot Interruption Warning to a log group (365-day retention). | Spot reclaim counts. |
 | Cause markers | SSM parameters holding `{time, instance_id}`, written by the host watchdogs and `scripts/backup.sh`. | Cause attribution. |
+| Activity log | The proxy logs token requests; the CloudWatch agent ships them to `/gramps-web/user-activity` (365-day retention). | The Activity card. |
 | CodeDeploy and Auto Scaling | Read directly by the status Lambda for the live panels, and by the recorder for cause attribution. | Deployment, host, and the pulled causes below. |
 
 An outage is recorded only when the `site_down` alarm fires, so outages shorter than its threshold (about two minutes) never become an incident. Outage start and end come from the per-minute `SiteUp` series, not from the alarm timestamps. The start is the first failing minute; the end is the first passing minute after the last failing one.
+
+## Activity card
+
+`status.user_activity` adds the card to the authenticated page. It needs `status.min_role` `owner` or `admin`: the user list comes from the site's `/api/users/` with the viewer's token, which only those roles may read, and the card is cached across viewers.
+
+| Row | Value |
+|---|---|
+| Active in 24 hours, 7 days, 30 days, 365 days | Users with an accepted token refresh in the window. |
+| Sign-ins in 30 days | Password sign-ins the app answered 200. |
+| Failed sign-ins in 30 days | Password sign-ins answered 403. |
+| One per user, most recently active first | The full name, or the username without one; the date of the last accepted token refresh, or "No activity in 365 days"; and the role. |
+
+Limits:
+
+- A password sign-in is logged without a user and counts only in the sign-in rows. A user appears as active at the first token refresh. Access tokens last 15 minutes, and the app refreshes one that has expired or is about to, in the same visit or a later one.
+- Only refreshes answered 200 count as activity, because the token's subject is read without verifying its signature.
+- Dates are UTC.
+- The card is cached for 30 seconds across viewers.
+- A user who has since been deleted stays in the window counts but has no row. If `/api/users/` fails, the user rows are left out.
+
+**What is logged.** One line for each `POST /api/token/` and `POST /api/token/refresh/` on the public listener that passes the origin check: time, path, status, the user's GUID or `-`, and the browser family (Edge, Firefox, Chrome, Safari or other). CloudWatch keeps the lines for 365 days. The instance also keeps a local file, rotated monthly with two old copies.
+
+**Turning it on.** Apply, then deploy: the deploy reads the switch. The instance must run an AMI built from release 1.15 or later, which carries the CloudWatch agent entry and the rotation. An [AMI build](../README.md#base-ami) replaces a running instance only when its AMI is older than `ami_max_age_days`. To move to the new AMI at once, with an outage of minutes:
+
+```sh
+aws autoscaling start-instance-refresh --auto-scaling-group-name gramps-web \
+  --preferences '{"MinHealthyPercentage":0}'
+```
+
+**Turning it off.** The apply removes the card and deletes the log group with its history. The proxy stops logging at the next deploy.
 
 ## Incident causes
 
