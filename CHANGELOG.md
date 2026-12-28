@@ -2,6 +2,22 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.16.0] - 2026-12-28
+
+### Added
+
+- `oidc` (empty by default) adds [sign-in with Google and Microsoft](README.md#sign-in-providers) beside password sign-in. Each set provider gets the SecureString parameter `/gramps-web/<env>/oidc-<provider>-client-secret`, and a deploy fails while it holds the placeholder.
+- The `oidc_callback_urls` output: the redirect URI to register with each provider.
+- The [Activity card](docs/status-page.md#activity-card) counts provider sign-ins. The proxy logs provider callbacks, and with a provider configured each sign-in row's caption gives the count per method.
+
+### Changed
+
+- The header comment of the `gramps-env` parameter names `var.oidc`, so the parameter shows a change in every stack's plan.
+
+### Upgrade
+
+- Move the module ref to `v1.16.0` and `source_branch` to `release-1.16`. `terraform init`, apply, then `scripts/deploy.sh --root <root> gramps`. With `oidc` unset the plan updates the `gramps-env` parameter, the pipeline's source branch, the build projects and, with the status page on, the status function and its environment. It changes no launch template or Auto Scaling group, so it starts no instance refresh.
+
 ## [1.15.2] - 2026-12-28
 
 ### Changed

@@ -168,6 +168,39 @@ aws ssm get-parameter --name /gramps-web/<env>/origin-secret --with-decryption -
 
 Setting `origin_secret` back to null generates a new value and rotates once more, so keep the override until the next rotation.
 
+## Sign-in providers
+
+`oidc` adds Google, Microsoft or both beside password sign-in. Each is on when its `client_id` is set, at no AWS cost:
+
+```hcl
+oidc = {
+  google    = { client_id = "<client-id>" }
+  microsoft = { client_id = "<client-id>" }
+}
+```
+
+**Make the client.** Register the provider's redirect URI from the `oidc_callback_urls` output (`https://<primary_domain>/api/oidc/callback/<provider>`). A Microsoft app registration must admit both work or school and personal accounts, because upstream signs Microsoft users in through `login.microsoftonline.com/common/v2.0`.
+
+**Turn it on.**
+
+1. Set `oidc` and apply. This creates `/gramps-web/<env>/oidc-<provider>-client-secret` for each set provider, holding a placeholder.
+2. Put the client secret there:
+
+   ```sh
+   aws ssm put-parameter --overwrite --type SecureString \
+     --name /gramps-web/<env>/oidc-<provider>-client-secret --value '<secret>'
+   ```
+
+3. Deploy (`scripts/deploy.sh --root <root> gramps`).
+
+A deploy fails while an enabled provider's parameter holds the placeholder, so an instance launched between steps 1 and 2 fails its deploy. A secret holding a single quote or a newline is refused.
+
+**Accounts.** A provider identity matches only an account it has been linked to, never by email. An existing user links a provider from their account settings. An identity linked to no account creates a disabled account named `<provider>_<email or username>`, which an owner must approve; the owners are emailed.
+
+**Rotate.** Overwrite the parameter with the new secret, then deploy. Terraform never reverts it.
+
+**Turn a provider off.** Remove it from `oidc` and apply, which deletes its secret parameter, then deploy.
+
 ## Sleeping the site
 
 `active = false` stops the instance and the canary alarms and keeps all data. Public IPv4, KMS keys, the Route 53 zone, ECR, EBS, and the origin certificate keep billing; the `active` input in the [module reference](#module-reference) gives the amount. Setting it back to `true` and applying wakes the site in about five minutes.
@@ -178,9 +211,9 @@ CodePipeline and CodeBuild pull `build/` and `scripts/` from `repo_url` on `sour
 
 ```hcl
 module "gramps_web" {
-  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.15.2"
+  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.16.0"
   repo_url      = "https://github.com/<you>/terraform-aws-gramps-web"
-  source_branch = "release-1.15"
+  source_branch = "release-1.16"
   # ...
 }
 ```
@@ -218,7 +251,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
    terraform init
    terraform apply -target=module.gramps_web.aws_codeconnections_connection.github \
      -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.15
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.16
    ```
 
 4. Approve it: in the console, open Developer Tools, Settings, Connections, update the pending `gramps-web` connection, and install the GitHub app on your fork.
@@ -227,7 +260,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
 
    ```sh
    terraform apply -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.15
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.16
    ```
 
    The first apply in a new account can fail while the Auto Scaling group launches its first instance ("Authentication Failure"); re-running the apply succeeded in testing. The status page at `/_status` is off by default: set `status = { enabled = true }` on the module (`min_role` picks who may view it) after raising the account's Lambda concurrency quota (see the `status` input).
