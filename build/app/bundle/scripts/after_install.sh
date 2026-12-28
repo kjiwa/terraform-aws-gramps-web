@@ -2,8 +2,9 @@
 # AfterInstall: assemble the compose env files -- .env (compose-interpolation
 # variables only), app.env (non-secret GRAMPSWEB_* config from SSM), and
 # secrets.env (GRAMPSWEB_SECRET_KEY, GRAMPSWEB_EMAIL_HOST_PASSWORD and the
-# sign-in providers' client secrets, fetched individually from SSM) -- render the proxy's origin secret map and activity
-# log switch, and pre-pull the image so ApplicationStart is fast. app.env is
+# sign-in providers' client secrets, fetched individually from SSM) -- render
+# the proxy's origin secret map and activity log switch, and pre-pull the image
+# so ApplicationStart is fast. app.env is
 # deliberately not named gramps.env: that name is already the bundle's own
 # digest-pinned-image file below ($GRAMPS_ENV).
 set -eu
@@ -82,9 +83,14 @@ write_env_file() {
 # The client secret of each sign-in provider app.env names, appended to
 # secrets.env. All or none: a secret still holding the placeholder fails the
 # deploy, because upstream would start with a provider that cannot sign in.
+# Single-quoted, because Compose expands `$` and cuts at ` #` in any other
+# env_file value; a secret holding a single quote or a newline cannot be
+# written that way and fails the deploy too.
 write_oidc_secrets() {
   _write_oidc_secrets_dir="$(dirname -- "$SSM_FRONTEND_CONFIG_PARAM")"
   _write_oidc_secrets_lines=""
+  _write_oidc_secrets_newline='
+'
   for _write_oidc_secrets_provider in google microsoft; do
     _write_oidc_secrets_key="GRAMPSWEB_OIDC_$(printf '%s' "$_write_oidc_secrets_provider" | tr '[:lower:]' '[:upper:]')"
     grep -q "^${_write_oidc_secrets_key}_CLIENT_ID=" "$COMPOSE_DIR/app.env" || continue
@@ -94,8 +100,13 @@ write_oidc_secrets() {
       log "ERROR: $_write_oidc_secrets_name still holds the placeholder; put the client secret there, then deploy again"
       exit 1
     fi
-    _write_oidc_secrets_lines="$_write_oidc_secrets_lines${_write_oidc_secrets_key}_CLIENT_SECRET=$_write_oidc_secrets_value
-"
+    case "$_write_oidc_secrets_value" in
+    *"'"* | *"$_write_oidc_secrets_newline"*)
+      log "ERROR: $_write_oidc_secrets_name holds a single quote or a newline, which secrets.env cannot carry"
+      exit 1
+      ;;
+    esac
+    _write_oidc_secrets_lines="$_write_oidc_secrets_lines${_write_oidc_secrets_key}_CLIENT_SECRET='$_write_oidc_secrets_value'$_write_oidc_secrets_newline"
   done
   printf '%s' "$_write_oidc_secrets_lines" >>"$COMPOSE_DIR/secrets.env"
 }

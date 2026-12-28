@@ -147,8 +147,8 @@ resource "aws_ssm_parameter" "oidc_client_secret" {
 # table -- upstream's own keys, unprefixed, exactly as they'd appear in
 # config.cfg. null means "leave unset" (upstream's own default applies);
 # every optional field in var.api/var.llm defaults to null for exactly this
-# reason. Secrets (SECRET_KEY, EMAIL_HOST_PASSWORD, the OIDC client secrets) are
-# deliberately NOT here
+# reason. Secrets (SECRET_KEY, EMAIL_HOST_PASSWORD, the OIDC client secrets)
+# are deliberately NOT here
 # -- they're SecureStrings fetched individually and written straight to
 # secrets.env by the CodeDeploy after_install hook (see docker-compose.yml
 # and after_install.sh), never touching a plain String parameter.

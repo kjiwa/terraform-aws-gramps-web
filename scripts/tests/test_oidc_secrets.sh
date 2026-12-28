@@ -2,8 +2,8 @@
 # Tests for the sign-in provider secrets on the instance: after_install.sh
 # appends to secrets.env the client secret of each provider app.env names, from
 # the SSM parameter beside the frontend config, and fails while one still holds
-# Terraform's placeholder. The function is cut out of after_install.sh (the
-# script runs main on load).
+# Terraform's placeholder or cannot be written single-quoted. The function is
+# cut out of after_install.sh (the script runs main on load).
 set -eu
 
 TESTS_DIR="$(
@@ -61,14 +61,14 @@ main() {
   assert_status "a provider succeeds" 0 render "$ECHO_STUB" "$GOOGLE_ID"
   assert_eq "a provider appends its secret, read beside the frontend config" \
     "$BEFORE
-GRAMPSWEB_OIDC_GOOGLE_CLIENT_SECRET=value-of-/gramps-web/prod/oidc-google-client-secret" \
+GRAMPSWEB_OIDC_GOOGLE_CLIENT_SECRET='value-of-/gramps-web/prod/oidc-google-client-secret'" \
     "$(secrets_env)"
 
   assert_status "both providers succeed" 0 render "$ECHO_STUB" "$GOOGLE_ID" "$MICROSOFT_ID"
   assert_eq "both providers append both secrets" \
     "$BEFORE
-GRAMPSWEB_OIDC_GOOGLE_CLIENT_SECRET=value-of-/gramps-web/prod/oidc-google-client-secret
-GRAMPSWEB_OIDC_MICROSOFT_CLIENT_SECRET=value-of-/gramps-web/prod/oidc-microsoft-client-secret" \
+GRAMPSWEB_OIDC_GOOGLE_CLIENT_SECRET='value-of-/gramps-web/prod/oidc-google-client-secret'
+GRAMPSWEB_OIDC_MICROSOFT_CLIENT_SECRET='value-of-/gramps-web/prod/oidc-microsoft-client-secret'" \
     "$(secrets_env)"
 
   # shellcheck disable=SC2016 # the stub body is code for the child shell
@@ -77,6 +77,15 @@ GRAMPSWEB_OIDC_MICROSOFT_CLIENT_SECRET=value-of-/gramps-web/prod/oidc-microsoft-
   assert_eq "the placeholder appends nothing" "$BEFORE" "$(secrets_env)"
   assert_eq "the error names the parameter" "1" \
     "$(grep -c '^ERROR: .*/gramps-web/prod/oidc-microsoft-client-secret' "$WORK/log" 2>/dev/null || true)"
+
+  for _main_bad in "it's" "two
+lines"; do
+    assert_status "a secret secrets.env cannot carry fails the deploy" 1 \
+      render "ssm_value() { printf '%s' \"$_main_bad\"; }" "$GOOGLE_ID"
+    assert_eq "and appends nothing" "$BEFORE" "$(secrets_env)"
+    assert_eq "and the error names the parameter" "1" \
+      "$(grep -c '^ERROR: /gramps-web/prod/oidc-google-client-secret' "$WORK/log" 2>/dev/null || true)"
+  done
 
   assert_status "a failed read fails the deploy" 1 render 'ssm_value() { return 1; }' "$GOOGLE_ID"
   assert_eq "a failed read appends nothing" "$BEFORE" "$(secrets_env)"
