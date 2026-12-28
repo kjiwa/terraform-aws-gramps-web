@@ -52,6 +52,7 @@ module "compute" {
   origin_certificate_arn     = module.edge.origin_certificate_arn
 
   api      = var.api
+  oidc     = var.oidc
   frontend = var.frontend
   llm = {
     enabled            = var.llm.enabled

@@ -25,9 +25,10 @@ x-gramps-volumes: &gramps-volumes
 # avoid colliding with the CodeDeploy bundle's own gramps.env (the digest-pinned
 # image reference written by build/app/build.sh) -- a different file in a
 # different directory, but a shared basename would still be a debugging trap.
-# secrets.env: GRAMPSWEB_SECRET_KEY and GRAMPSWEB_EMAIL_HOST_PASSWORD, fetched
-# individually as SecureStrings and written directly by the after_install
-# hook -- never stored in a plain SSM String or in git.
+# secrets.env: GRAMPSWEB_SECRET_KEY, GRAMPSWEB_EMAIL_HOST_PASSWORD and the
+# sign-in providers' client secrets, fetched individually as SecureStrings and
+# written directly by the after_install hook -- never stored in a plain SSM
+# String or in git.
 x-gramps-env-files: &gramps-env-files
   - ./app.env
   - ./secrets.env

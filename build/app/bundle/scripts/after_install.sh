@@ -1,8 +1,8 @@
 #!/bin/sh
 # AfterInstall: assemble the compose env files -- .env (compose-interpolation
 # variables only), app.env (non-secret GRAMPSWEB_* config from SSM), and
-# secrets.env (GRAMPSWEB_SECRET_KEY / GRAMPSWEB_EMAIL_HOST_PASSWORD, fetched
-# individually from SSM) -- render the proxy's origin secret map and activity
+# secrets.env (GRAMPSWEB_SECRET_KEY, GRAMPSWEB_EMAIL_HOST_PASSWORD and the
+# sign-in providers' client secrets, fetched individually from SSM) -- render the proxy's origin secret map and activity
 # log switch, and pre-pull the image so ApplicationStart is fast. app.env is
 # deliberately not named gramps.env: that name is already the bundle's own
 # digest-pinned-image file below ($GRAMPS_ENV).
@@ -17,6 +17,8 @@ BUNDLE_ROOT="$(dirname -- "$SCRIPT_DIR")"
 . "$SCRIPT_DIR/common.sh"
 
 readonly GRAMPS_ENV="$BUNDLE_ROOT/gramps.env"
+# The value Terraform creates each client secret parameter with.
+readonly OIDC_SECRET_PLACEHOLDER="REPLACE_ME"
 
 ssm_value() {
   aws ssm get-parameter \
@@ -75,6 +77,27 @@ write_env_file() {
     printf 'GRAMPSWEB_SECRET_KEY=%s\n' "$_write_env_file_flask_secret"
     printf 'GRAMPSWEB_EMAIL_HOST_PASSWORD=%s\n' "$_write_env_file_smtp_password"
   } >"$COMPOSE_DIR/secrets.env"
+}
+
+# The client secret of each sign-in provider app.env names, appended to
+# secrets.env. All or none: a secret still holding the placeholder fails the
+# deploy, because upstream would start with a provider that cannot sign in.
+write_oidc_secrets() {
+  _write_oidc_secrets_dir="$(dirname -- "$SSM_FRONTEND_CONFIG_PARAM")"
+  _write_oidc_secrets_lines=""
+  for _write_oidc_secrets_provider in google microsoft; do
+    _write_oidc_secrets_key="GRAMPSWEB_OIDC_$(printf '%s' "$_write_oidc_secrets_provider" | tr '[:lower:]' '[:upper:]')"
+    grep -q "^${_write_oidc_secrets_key}_CLIENT_ID=" "$COMPOSE_DIR/app.env" || continue
+    _write_oidc_secrets_name="$_write_oidc_secrets_dir/oidc-$_write_oidc_secrets_provider-client-secret"
+    _write_oidc_secrets_value="$(ssm_value "$_write_oidc_secrets_name")"
+    if [ "$_write_oidc_secrets_value" = "$OIDC_SECRET_PLACEHOLDER" ]; then
+      log "ERROR: $_write_oidc_secrets_name still holds the placeholder; put the client secret there, then deploy again"
+      exit 1
+    fi
+    _write_oidc_secrets_lines="$_write_oidc_secrets_lines${_write_oidc_secrets_key}_CLIENT_SECRET=$_write_oidc_secrets_value
+"
+  done
+  printf '%s' "$_write_oidc_secrets_lines" >>"$COMPOSE_DIR/secrets.env"
 }
 
 # $1 = parameter name. Its value, or nothing when it does not exist; any other
@@ -198,6 +221,7 @@ main() {
   load_instance_env
   _main_image="$(image_ref)"
   write_env_file "$_main_image"
+  write_oidc_secrets
   bootstrap_tree_metadata
   render_frontend_config
   render_origin_secret

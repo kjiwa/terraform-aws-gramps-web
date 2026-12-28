@@ -120,11 +120,35 @@ resource "aws_ssm_parameter" "frontend_config" {
   }
 }
 
+locals {
+  oidc_client_ids = { for name, provider in var.oidc : name => provider.client_id if provider != null }
+}
+
+# The operator puts each provider's client secret here; the deploy hook refuses
+# the placeholder.
+resource "aws_ssm_parameter" "oidc_client_secret" {
+  for_each = local.oidc_client_ids
+
+  name        = "/gramps-web/${var.env}/oidc-${each.key}-client-secret"
+  description = "OAuth client secret for ${each.key} sign-in. Set with aws ssm put-parameter --overwrite."
+  type        = "SecureString"
+  value       = "REPLACE_ME"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+
+  tags = {
+    Name = "gramps-web-oidc-${each.key}-client-secret"
+  }
+}
+
 # Every Gramps Web API setting this stack sets, as one non-secret KEY=value
 # table -- upstream's own keys, unprefixed, exactly as they'd appear in
 # config.cfg. null means "leave unset" (upstream's own default applies);
 # every optional field in var.api/var.llm defaults to null for exactly this
-# reason. Secrets (SECRET_KEY, EMAIL_HOST_PASSWORD) are deliberately NOT here
+# reason. Secrets (SECRET_KEY, EMAIL_HOST_PASSWORD, the OIDC client secrets) are
+# deliberately NOT here
 # -- they're SecureStrings fetched individually and written straight to
 # secrets.env by the CodeDeploy after_install hook (see docker-compose.yml
 # and after_install.sh), never touching a plain String parameter.
@@ -164,6 +188,8 @@ locals {
     {
       BACKUP_DIR = "/app/backups"
     },
+    { OIDC_ENABLED = length(local.oidc_client_ids) > 0 ? true : null },
+    { for name, client_id in local.oidc_client_ids : "OIDC_${upper(name)}_CLIENT_ID" => client_id },
     var.api.extra,
   )
 }
@@ -208,7 +234,7 @@ resource "aws_ssm_parameter" "gramps_env" {
   description = "Non-secret Gramps Web API env (GRAMPSWEB_* KEY=value lines, upstream keys), consumed by the CodeDeploy after_install hook via docker compose's env_file:."
   type        = "String"
   value = join("\n", concat(
-    ["# rendered by terraform from var.api / var.llm; do not edit"],
+    ["# rendered by terraform from var.api / var.llm / var.oidc; do not edit"],
     [for k in sort(keys(local.gramps_env)) : "GRAMPSWEB_${k}=${jsonencode(local.gramps_env[k])}" if local.gramps_env[k] != null],
   ))
 

@@ -179,6 +179,15 @@ variable "api" {
   })
 }
 
+variable "oidc" {
+  description = "Sign-in providers and their client IDs. See the oidc variable in variables.tf."
+  type = object({
+    google    = optional(object({ client_id = string }))
+    microsoft = optional(object({ client_id = string }))
+  })
+  default = {}
+}
+
 variable "frontend" {
   description = "Gramps Web frontend runtime config (window.grampsjsConfig). See the frontend variable in variables.tf for the full field-by-field rationale."
   type = object({

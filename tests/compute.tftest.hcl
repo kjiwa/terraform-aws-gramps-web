@@ -388,3 +388,75 @@ run "user_activity_on_creates_the_group_the_grant_and_the_switch" {
     error_message = "The switch must read on."
   }
 }
+
+run "oidc_unset_renders_no_key_and_no_secret" {
+  command = plan
+  module {
+    source = "./modules/compute"
+  }
+
+  assert {
+    condition     = !strcontains(aws_ssm_parameter.gramps_env.value, "OIDC")
+    error_message = "No OIDC key without a provider."
+  }
+  assert {
+    condition     = length(aws_ssm_parameter.oidc_client_secret) == 0
+    error_message = "No client secret parameter without a provider."
+  }
+}
+
+run "oidc_google_alone_renders_its_id_and_one_secret" {
+  command = plan
+  module {
+    source = "./modules/compute"
+  }
+  variables {
+    oidc = { google = { client_id = "google-id" } }
+  }
+
+  assert {
+    condition = (
+      strcontains(aws_ssm_parameter.gramps_env.value, "\nGRAMPSWEB_OIDC_ENABLED=true") &&
+      strcontains(aws_ssm_parameter.gramps_env.value, "\nGRAMPSWEB_OIDC_GOOGLE_CLIENT_ID=\"google-id\"") &&
+      !strcontains(aws_ssm_parameter.gramps_env.value, "MICROSOFT")
+    )
+    error_message = "gramps-env must turn sign-in providers on and carry the Google client ID alone."
+  }
+  assert {
+    condition = (
+      length(aws_ssm_parameter.oidc_client_secret) == 1 &&
+      aws_ssm_parameter.oidc_client_secret["google"].name == "/gramps-web/prod/oidc-google-client-secret" &&
+      aws_ssm_parameter.oidc_client_secret["google"].type == "SecureString" &&
+      aws_ssm_parameter.oidc_client_secret["google"].value == "REPLACE_ME"
+    )
+    error_message = "One SecureString holding the placeholder, at /gramps-web/<env>/oidc-google-client-secret."
+  }
+}
+
+run "oidc_both_providers_render_two_secrets" {
+  command = plan
+  module {
+    source = "./modules/compute"
+  }
+  variables {
+    oidc = {
+      google    = { client_id = "google-id" }
+      microsoft = { client_id = "microsoft-id" }
+    }
+  }
+
+  assert {
+    condition = (
+      strcontains(aws_ssm_parameter.gramps_env.value, "\nGRAMPSWEB_OIDC_GOOGLE_CLIENT_ID=\"google-id\"") &&
+      strcontains(aws_ssm_parameter.gramps_env.value, "\nGRAMPSWEB_OIDC_MICROSOFT_CLIENT_ID=\"microsoft-id\"")
+    )
+    error_message = "gramps-env must carry both client IDs."
+  }
+  assert {
+    condition = (
+      toset(keys(aws_ssm_parameter.oidc_client_secret)) == toset(["google", "microsoft"]) &&
+      aws_ssm_parameter.oidc_client_secret["microsoft"].name == "/gramps-web/prod/oidc-microsoft-client-secret"
+    )
+    error_message = "Each provider has its own client secret parameter."
+  }
+}

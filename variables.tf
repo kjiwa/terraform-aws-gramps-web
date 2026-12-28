@@ -325,6 +325,22 @@ variable "status" {
   }
 }
 
+variable "oidc" {
+  description = "Sign-in with Google and Microsoft (object); each provider is off unless its client_id is set. No AWS cost, and password sign-in stays on. Each set provider's client secret must be put into its SSM parameter (/gramps-web/<env>/oidc-<provider>-client-secret) before the next deploy, which fails while it holds the placeholder. An identity not linked to an existing account creates a disabled account that an owner approves."
+  type = object({
+    google    = optional(object({ client_id = string }))
+    microsoft = optional(object({ client_id = string }))
+  })
+  default = {}
+  validation {
+    condition = alltrue([
+      for provider in [var.oidc.google, var.oidc.microsoft] :
+      provider == null || can(regex("^[^[:space:]]+$", provider.client_id))
+    ])
+    error_message = "A set oidc provider needs a client_id that is not empty and holds no whitespace, because it lands on one line of a plain SSM parameter."
+  }
+}
+
 variable "frontend" {
   description = "Gramps Web browser config, window.grampsjsConfig (object). Empty strings keep the upstream default and omit the key. The map style fields are MapLibre style URLs for the light map, dark map and OpenHistoricalMap overlay."
   type = object({
@@ -389,7 +405,7 @@ variable "api" {
       !startswith(k, "LLM_") &&
       !startswith(k, "OIDC_")
     ])
-    error_message = "api.extra cannot set a key this module derives: TREE, TREE_ID, REGISTRATION_DISABLED, DISABLE_TELEMETRY, PILLOW_MAX_IMAGE_PIXELS, MAX_THUMBNAIL_FILE_BYTES, LOG_LEVEL, RATE_LIMIT_MEDIA_ARCHIVE and CORS_ORIGINS have api fields; SECRET_KEY, USER_DB_URI, MEDIA_BASE_DIR, STATIC_PATH, BASE_URL, SEARCH_INDEX_DB_URI, RATELIMIT_STORAGE_URI, BACKUP_DIR are fixed; DEFAULT_FROM_EMAIL and EMAIL_* come from SES; CELERY_CONFIG* is queue wiring; LLM_* is the llm variable; OIDC_* is reserved."
+    error_message = "api.extra cannot set a key this module derives: TREE, TREE_ID, REGISTRATION_DISABLED, DISABLE_TELEMETRY, PILLOW_MAX_IMAGE_PIXELS, MAX_THUMBNAIL_FILE_BYTES, LOG_LEVEL, RATE_LIMIT_MEDIA_ARCHIVE and CORS_ORIGINS have api fields; SECRET_KEY, USER_DB_URI, MEDIA_BASE_DIR, STATIC_PATH, BASE_URL, SEARCH_INDEX_DB_URI, RATELIMIT_STORAGE_URI, BACKUP_DIR are fixed; DEFAULT_FROM_EMAIL and EMAIL_* come from SES; CELERY_CONFIG* is queue wiring; LLM_* is the llm variable; OIDC_* is the oidc variable."
   }
 
   validation {
