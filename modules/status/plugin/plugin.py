@@ -6,14 +6,18 @@ X-Gramps-Token, not Authorization: CloudFront's OAC overwrites Authorization
 with its SigV4 signature on the way to the Function URL.
 """
 
+import datetime
 import json
 import os
 import urllib.error
 import urllib.request
 
+import activity
+
 SITE_URL = os.environ["SITE_URL"]
 MIN_ROLE = os.environ["MIN_ROLE"]
 GRAMPS_WEB_VERSION = os.environ.get("GRAMPS_WEB_VERSION", "")
+USER_ACTIVITY_LOG_GROUP = os.environ.get("USER_ACTIVITY_LOG_GROUP", "")
 AUTH_TIMEOUT_S = 4
 
 # Upstream's ladder (gramps-web-api). "nobody" is not a real Gramps Web role:
@@ -31,6 +35,8 @@ ROLES = {
     "nobody": 6,
 }
 ROLE_NAMES = {v: k for k, v in ROLES.items()}
+
+_caller_token = None
 
 
 def fetch_role(token):
@@ -65,12 +71,17 @@ def fetch_role(token):
 
 
 def authenticate(headers):
-    role = fetch_role(headers.get("x-gramps-token"))
+    global _caller_token
+    token = headers.get("x-gramps-token")
+    role = fetch_role(token)
     if role is None:
         return None
     role_name = ROLE_NAMES.get(role, str(role))
     if role < ROLES.get(MIN_ROLE, ROLES["nobody"]):
         raise PermissionError(f"role {role_name} is below min_role {MIN_ROLE}")
+    # For the activity section of this request: Lambda runs one invocation at a
+    # time per execution environment, so no other caller can overwrite it.
+    _caller_token = token
     return role_name
 
 
@@ -87,5 +98,18 @@ def release():
     }
 
 
+def user_activity():
+    return activity.collect(
+        USER_ACTIVITY_LOG_GROUP,
+        _caller_token,
+        SITE_URL,
+        ROLE_NAMES,
+        datetime.datetime.now(datetime.UTC),
+    )
+
+
 def sections():
-    return {"release": release}
+    collectors = {"release": release}
+    if USER_ACTIVITY_LOG_GROUP:
+        collectors["activity"] = user_activity
+    return collectors

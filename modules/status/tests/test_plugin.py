@@ -103,3 +103,42 @@ def test_release_section_reports_the_version():
 def test_release_value_is_null_when_version_unset():
     with mock.patch.object(plugin, "GRAMPS_WEB_VERSION", ""):
         assert plugin.release()["rows"][0]["value"] is None
+
+
+@pytest.fixture
+def no_token():
+    with mock.patch.object(plugin, "_caller_token", None):
+        yield
+
+
+def test_authenticate_keeps_the_token_on_success(no_token):
+    authenticate(return_value=respond({"role": 5}))
+    assert plugin._caller_token == "tok"
+
+
+def test_authenticate_drops_the_token_when_it_returns_none(no_token):
+    authenticate(side_effect=http_error(401))
+    assert plugin._caller_token is None
+
+
+def test_authenticate_drops_the_token_when_the_role_is_too_low(no_token):
+    with pytest.raises(PermissionError):
+        authenticate(return_value=respond({"role": 0}))
+    assert plugin._caller_token is None
+
+
+def test_activity_section_passes_the_callers_token(no_token):
+    authenticate(return_value=respond({"role": 5}))
+    with mock.patch.object(plugin.activity, "collect") as collect:
+        plugin.sections()["activity"]()
+    group, token, site_url, role_names, now = collect.call_args.args
+    assert group == "/gramps-web/user-activity"
+    assert token == "tok"
+    assert site_url == "https://gramps.example.org"
+    assert role_names[4] == "owner"
+    assert now.tzinfo is not None
+
+
+def test_activity_section_is_absent_without_a_log_group():
+    with mock.patch.object(plugin, "USER_ACTIVITY_LOG_GROUP", ""):
+        assert list(plugin.sections()) == ["release"]
