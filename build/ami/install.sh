@@ -1,7 +1,8 @@
 #!/bin/sh
 # Packer provisioner: installs packages, the CodeDeploy agent, the shared
-# runtime library the watchdogs source, keel's rightsize check, the Spot
-# interruption drain (script + unit, uploaded by the file provisioner), and
+# runtime library the watchdogs source, keel's rightsize check, the activity
+# log's rotation, the Spot interruption drain (script + unit, uploaded by the
+# file provisioner), and
 # pre-pulls the valkey, proxy and grampsweb images. Ends with smoke.sh, before
 # the cleanup that removes the SSH key.
 # Runs as root via: sudo -E sh '{{.Path}}'
@@ -55,9 +56,9 @@ install_codedeploy_agent() {
 }
 
 # Ships codedeploy-agent's log, gramps-deploy.log, and cloud-init's two logs
-# to CloudWatch (modules/compute/logs.tf's one log group) -- the
+# to CloudWatch (modules/compute/logs.tf's instance log group) -- the
 # only instance-side visibility into a launch that never reaches app-level
-# health checks. Unlike CodeDeploy, the package is in AL2023's own repos, so
+# health checks -- and the proxy's activity log to its own group. Unlike CodeDeploy, the package is in AL2023's own repos, so
 # no S3-download dance. fetch-config both converts the JSON to the agent's
 # TOML and starts it; stopped again immediately so the build instance's own
 # logs don't land in the group, but enabled so a real launch starts it.
@@ -90,6 +91,11 @@ install_cloudwatch_agent() {
             "file_path": "/var/log/cloud-init-output.log",
             "log_group_name": "/gramps-web/instance",
             "log_stream_name": "{instance_id}/cloud-init-output"
+          },
+          {
+            "file_path": "/var/log/gramps/user-activity.log",
+            "log_group_name": "/gramps-web/user-activity",
+            "log_stream_name": "{instance_id}/user-activity"
           }
         ]
       }
@@ -107,6 +113,24 @@ EOF
   # instead of tailing from the start, skipping early boot entirely.
   rm -rf /opt/aws/amazon-cloudwatch-agent/logs/state
   log "CloudWatch agent configured."
+}
+
+# The proxy writes /var/log/gramps/user-activity.log (nginx.conf) and holds it
+# open, so the rotation copies and truncates it.
+install_activity_log_rotation() {
+  log "Installing logrotate and the activity log's policy..."
+  dnf install -y logrotate
+  mkdir -p /var/log/gramps
+  cat >/etc/logrotate.d/gramps-user-activity <<'EOF'
+/var/log/gramps/user-activity.log {
+    monthly
+    rotate 2
+    copytruncate
+    missingok
+    notifempty
+}
+EOF
+  systemctl enable logrotate.timer
 }
 
 # $1 = source basename under /tmp (e.g. "health-watchdog"), $2 = installed
@@ -263,6 +287,7 @@ main() {
   install_packages
   install_codedeploy_agent
   install_cloudwatch_agent
+  install_activity_log_rotation
   install_runtime_lib
   install_rightsize_check
   install_unit spot-drain gramps-spot-drain service

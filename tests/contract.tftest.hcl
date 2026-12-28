@@ -787,3 +787,43 @@ run "origin_secret_extra_must_be_32_to_64_alphanumerics" {
   }
   expect_failures = [var.origin_secret_extra]
 }
+
+run "status_user_activity_plans_with_its_log_group" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    status = { enabled = true, user_activity = true, min_role = "admin" }
+  }
+
+  assert {
+    condition     = module.compute.user_activity_log_group_name == "/gramps-web/user-activity"
+    error_message = "status.user_activity must reach modules/compute."
+  }
+}
+
+run "status_user_activity_needs_the_page" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    status = { user_activity = true }
+  }
+  expect_failures = [var.status]
+}
+
+run "status_user_activity_is_for_owners_and_admins" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    status = { enabled = true, user_activity = true, min_role = "editor" }
+  }
+  expect_failures = [var.status]
+}

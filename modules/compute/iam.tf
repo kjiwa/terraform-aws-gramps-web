@@ -338,6 +338,25 @@ data "aws_iam_policy_document" "instance" {
     ]
   }
 
+  # The same agent ships the activity log to its own group.
+  dynamic "statement" {
+    for_each = var.user_activity ? [1] : []
+    content {
+      sid    = "UserActivityLogs"
+      effect = "Allow"
+      actions = [
+        "logs:CreateLogGroup",
+        "logs:CreateLogStream",
+        "logs:PutLogEvents",
+        "logs:DescribeLogStreams",
+      ]
+      resources = [
+        aws_cloudwatch_log_group.user_activity[0].arn,
+        "${aws_cloudwatch_log_group.user_activity[0].arn}:*",
+      ]
+    }
+  }
+
   # Bedrock: invoke the AI chat model. Present only when the assistant is
   # enabled -- a disabled feature grants nothing. The model ID and invoke
   # region come from var.llm, so this grant can never drift from what

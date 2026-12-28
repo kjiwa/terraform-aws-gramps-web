@@ -12,3 +12,16 @@ resource "aws_cloudwatch_log_group" "instance" {
     Name = "gramps-web-instance"
   }
 }
+
+# Token requests the proxy logs (build/app/bundle/nginx.conf). The name is
+# fixed: the AMI's agent config writes to it (build/ami/install.sh).
+resource "aws_cloudwatch_log_group" "user_activity" {
+  count = var.user_activity ? 1 : 0
+
+  name              = "/gramps-web/user-activity"
+  retention_in_days = 365
+
+  tags = {
+    Name = "gramps-web-user-activity"
+  }
+}

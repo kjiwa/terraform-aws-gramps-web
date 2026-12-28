@@ -2,9 +2,10 @@
 # AfterInstall: assemble the compose env files -- .env (compose-interpolation
 # variables only), app.env (non-secret GRAMPSWEB_* config from SSM), and
 # secrets.env (GRAMPSWEB_SECRET_KEY / GRAMPSWEB_EMAIL_HOST_PASSWORD, fetched
-# individually from SSM) -- render the proxy's origin secret map, and pre-pull
-# the image so ApplicationStart is fast. app.env is deliberately not named gramps.env: that name is already
-# the bundle's own digest-pinned-image file below ($GRAMPS_ENV).
+# individually from SSM) -- render the proxy's origin secret map and activity
+# log switch, and pre-pull the image so ApplicationStart is fast. app.env is
+# deliberately not named gramps.env: that name is already the bundle's own
+# digest-pinned-image file below ($GRAMPS_ENV).
 set -eu
 
 SCRIPT_DIR="$(
@@ -121,6 +122,20 @@ render_origin_secret() {
   )
 }
 
+# The activity log switch (modules/compute/ssm.tf) as the map file nginx.conf
+# includes. Off unless the parameter is `on`. Rewritten in place, like the
+# origin secret maps.
+render_user_activity() {
+  _render_user_activity_dir="$(dirname -- "$SSM_FRONTEND_CONFIG_PARAM")"
+  log "Rendering $COMPOSE_DIR/activity.map..."
+  _render_user_activity_value="$(ssm_optional "$_render_user_activity_dir/user-activity")"
+  if [ "$_render_user_activity_value" = on ]; then
+    printf 'default 1;\n' >"$COMPOSE_DIR/activity.map"
+  else
+    printf 'default 0;\n' >"$COMPOSE_DIR/activity.map"
+  fi
+}
+
 # Authenticate to ECR when the image lives in an ECR registry; a no-op for any
 # other registry (e.g. a GHCR fallback), which pulls anonymously. The registry
 # host is everything before the first '/' in the image reference.
@@ -186,6 +201,7 @@ main() {
   bootstrap_tree_metadata
   render_frontend_config
   render_origin_secret
+  render_user_activity
   install_origin_cert
   pull_image "$_main_image"
 }

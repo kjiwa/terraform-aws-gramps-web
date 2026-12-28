@@ -2,6 +2,18 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.15.0] - 2026-12-28
+
+### Added
+
+- `status.user_activity` (off by default) adds an [Activity card](docs/status-page.md#activity-card) to the status page: each user's last activity and sign-in counts. The proxy logs token requests, and the CloudWatch agent ships them to the `/gramps-web/user-activity` log group, kept 365 days. It needs `status.min_role` `owner` or `admin`.
+- With the switch off too: the proxy loads the njs module from a main config the bundle ships (`nginx-main.conf`) and mounts `/var/log/gramps`; the AMI installs logrotate with a policy for the activity log, and its CloudWatch agent config gains that file; the SSM parameter `/gramps-web/<env>/user-activity` is always created; and the status function's environment gains `USER_ACTIVITY_LOG_GROUP`.
+
+### Upgrade
+
+- Move the module ref to `v1.15.0` and `source_branch` to `release-1.15`, and set `status.user_activity` if you want the card. `terraform init -upgrade`, then apply. The plan creates the SSM parameter and updates the status function, the pipeline's source branch and the build projects. With the switch on it also creates the log group, grants the instance role writes to it and grants the status function queries on it. It replaces nothing and changes no launch template or Auto Scaling group, so it starts no instance refresh.
+- After the apply, which the AMI build and the deploy both depend on, build the AMI (`aws codebuild start-build --project-name gramps-web-ami`), wait for it and any instance refresh it starts, then `scripts/deploy.sh --root <root> gramps`. The deploy reads the switch. The agent config and rotation are part of the AMI, so an instance on an older AMI deploys and logs to its local file but ships nothing until it is replaced ([turning the card on](docs/status-page.md#activity-card)).
+
 ## [1.14.1] - 2026-12-25
 
 ### Changed

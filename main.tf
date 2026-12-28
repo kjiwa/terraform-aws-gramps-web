@@ -48,6 +48,7 @@ module "compute" {
   cpu_credits                = var.cpu_credits
   status_host_metrics        = var.status.host_metrics
   status_volume_metrics      = var.status.volume_metrics
+  user_activity              = var.status.user_activity
   origin_certificate_arn     = module.edge.origin_certificate_arn
 
   api      = var.api
@@ -144,6 +145,7 @@ module "status" {
   distribution_arn             = module.edge.primary_distribution_arn
   episodes_log_group           = module.monitoring.episodes_log_group_name
   spot_interruptions_log_group = module.monitoring.spot_interruptions_log_group_name
+  user_activity_log_group      = module.compute.user_activity_log_group_name
   disabled_panels              = local.status_disabled_panels
 }
 

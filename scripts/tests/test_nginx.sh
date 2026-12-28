@@ -5,9 +5,10 @@
 # current or an extra one. Logging: it serves everything and logs the result
 # per request. After the map files are rewritten in place, a reload switches
 # the mode. The plain listener (8080, published on loopback only) serves
-# without the secret, and the secret never reaches the app. A stand-in app
-# echoes the header it receives. Skipped without a reachable Docker daemon or
-# the image.
+# without the secret, and the secret never reaches the app. With the activity
+# switch on, token requests on 443, and nothing else, are logged to a file with
+# the bearer token's subject. A stand-in app echoes the header it receives.
+# Skipped without a reachable Docker daemon or the image.
 set -eu
 
 TESTS_DIR="$(
@@ -22,6 +23,11 @@ readonly BUNDLE="$TESTS_DIR/../../build/app/bundle"
 readonly SECRET="s3cret-value"
 readonly EXTRA="older-value"
 readonly TAG="gramps-nginx-test-$$"
+readonly SUBJECT="0b9f6c1e-5a2d-4c7b-9e31-2f4a8d6c1b05"
+readonly UA_FIREFOX="Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+readonly UA_CHROME="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
+readonly UA_EDGE="$UA_CHROME Edg/140.0"
+readonly UA_SAFARI="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/gramps-test.XXXXXX")"
 cleanup() {
@@ -50,8 +56,131 @@ body() {
   docker run --rm --network "$_body_net" --entrypoint curl "$IMAGE" -sk --max-time 5 "$@" || true
 }
 
+# b64url TEXT: TEXT in unpadded base64url.
+b64url() {
+  printf '%s' "$1" | base64 | tr -d '\n=' | tr '+/' '-_'
+}
+
+# jwt PAYLOAD: an unsigned token carrying PAYLOAD.
+jwt() {
+  printf '%s.%s.sig' "$(b64url '{"alg":"none"}')" "$(b64url "$1")"
+}
+
+log_count() {
+  if [ -f "$WORK/log/user-activity.log" ]; then
+    awk 'END { print NR }' "$WORK/log/user-activity.log"
+  else
+    echo 0
+  fi
+}
+
+# public_post PATH CURL_ARGS...: the status of a POST on 443 carrying the secret.
+public_post() {
+  _public_post_path="$1"
+  shift
+  probe "$TAG-remote" -X POST -H "X-Origin-Verify: $SECRET" "$@" "https://$REMOTE_IP$_public_post_path"
+}
+
+# logged PATH CURL_ARGS...: the line that POST adds to the activity log, without
+# its timestamp. The log is written after the response, so it is polled for.
+logged() {
+  _logged_before="$(log_count)"
+  public_post "$@" >/dev/null
+  _logged_i=0
+  while [ "$(log_count)" -le "$_logged_before" ]; do
+    [ "$_logged_i" -lt 10 ] || return 0
+    _logged_i=$((_logged_i + 1))
+    sleep 0.5
+  done
+  tail -n 1 "$WORK/log/user-activity.log" | sed 's/^[^ ]* //'
+}
+
+# refresh_line TOKEN: the line logged for a token refresh carrying TOKEN.
+refresh_line() {
+  logged /api/token/refresh/ -A curl -H "Authorization: Bearer $1"
+}
+
+check_subjects() {
+  _check_subjects_token="$(jwt "{\"n\":\"??>~~?\",\"sub\":\"$SUBJECT\"}")"
+  assert_eq "the test token exercises the base64url alphabet" "yes" \
+    "$(case "$_check_subjects_token" in (*[-_]*) echo yes ;; (*) echo no ;; esac)"
+  assert_eq "a refresh with a token logs its subject" "/api/token/refresh/ 200 user=$SUBJECT client=other" \
+    "$(refresh_line "$_check_subjects_token")"
+  assert_eq "a sign-in without a token logs user=-, with the app's status" "/api/token/ 403 user=- client=other" \
+    "$(logged /api/token/ -A curl)"
+  assert_eq "the line starts with an ISO 8601 time" "yes" \
+    "$(tail -n 1 "$WORK/log/user-activity.log" 2>/dev/null |
+      grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2} ' && echo yes || echo no)"
+
+  _check_subjects_anon="/api/token/refresh/ 200 user=- client=other"
+  assert_eq "a header that is not a token logs user=-" "$_check_subjects_anon" "$(refresh_line notatoken)"
+  assert_eq "a payload that is not JSON logs user=-" "$_check_subjects_anon" "$(refresh_line "$(jwt hello)")"
+  assert_eq "a payload that is not base64 logs user=-" "$_check_subjects_anon" "$(refresh_line 'a.!!!.c')"
+  assert_eq "a null payload logs user=-" "$_check_subjects_anon" "$(refresh_line "$(jwt null)")"
+  assert_eq "a payload without a subject logs user=-" "$_check_subjects_anon" "$(refresh_line "$(jwt '{}')")"
+  assert_eq "a subject that is not a string logs user=-" "$_check_subjects_anon" "$(refresh_line "$(jwt '{"sub":7}')")"
+  assert_eq "a subject that could forge a field logs user=-" "$_check_subjects_anon" \
+    "$(refresh_line "$(jwt '{"sub":"a client=edge"}')")"
+  assert_eq "an over-long subject logs user=-" "$_check_subjects_anon" \
+    "$(refresh_line "$(jwt "{\"sub\":\"$SUBJECT$SUBJECT\"}")")"
+}
+
+# check_client NAME USER_AGENT
+check_client() {
+  assert_eq "client $1" "/api/token/ 403 user=- client=$1" "$(logged /api/token/ -A "$2")"
+}
+
+# Only the last request below is a token POST on the public listener, so it
+# must add the only line.
+check_unlogged() {
+  _check_unlogged_before="$(log_count)"
+  probe "$TAG-remote" -H "X-Origin-Verify: $SECRET" "https://$REMOTE_IP/api/token/" >/dev/null
+  probe "$TAG-remote" -H "X-Origin-Verify: $SECRET" "https://$REMOTE_IP/api/token/refresh/" >/dev/null
+  public_post / >/dev/null
+  public_post /api/token >/dev/null
+  public_post /API/TOKEN/ >/dev/null
+  public_post /api/token/create_owner/ >/dev/null
+  probe "$TAG-local" -X POST "http://$LOCAL_IP:8080/api/token/" >/dev/null
+  probe "$TAG-local" -X POST "http://$LOCAL_IP:8080/api/token/refresh/" >/dev/null
+  logged /api/token/ -A curl >/dev/null
+  assert_eq "GETs, other paths and the 8080 listener log nothing" "1" "$(($(log_count) - _check_unlogged_before))"
+}
+
+check_refused() {
+  _check_refused_before="$(log_count)"
+  assert_eq "a token POST without the secret: 403" "403" \
+    "$(probe "$TAG-remote" -X POST "https://$REMOTE_IP/api/token/")"
+  sleep 1
+  assert_eq "a refused request is not logged" "0" "$(($(log_count) - _check_refused_before))"
+  assert_eq "the same POST with the secret is logged" "/api/token/ 403 user=- client=other" \
+    "$(logged /api/token/ -A curl)"
+}
+
+check_switch_off() {
+  printf 'default 0;\n' >"$WORK/activity.map"
+  docker exec "$TAG-proxy" nginx -s reload >/dev/null 2>&1
+  sleep 1
+  _check_switch_off_before="$(log_count)"
+  public_post /api/token/ >/dev/null
+  public_post /api/token/refresh/ >/dev/null
+  sleep 1
+  assert_eq "switch off after reload: nothing logged" "0" "$(($(log_count) - _check_switch_off_before))"
+}
+
+check_activity() {
+  check_subjects
+  check_client firefox "$UA_FIREFOX"
+  check_client edge "$UA_EDGE"
+  check_client chrome "$UA_CHROME"
+  check_client safari "$UA_SAFARI"
+  check_unlogged
+  check_refused
+  check_switch_off
+}
+
 start_stack() {
-  mkdir -p "$WORK/tls"
+  mkdir -p "$WORK/tls" "$WORK/log"
+  printf 'default 1;\n' >"$WORK/activity.map"
   openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=origin.example.org -days 1 \
     -keyout "$WORK/tls/privkey.pem" -out "$WORK/tls/fullchain.pem" 2>/dev/null
   printf '"%s" 1;\n"%s" 1;\ndefault 0;\n' "$SECRET" "$EXTRA" >"$WORK/origin-secret.map"
@@ -59,6 +188,9 @@ start_stack() {
   cat >"$WORK/app.conf" <<'CONF'
 server {
     listen 5000;
+    location = /api/token/ {
+        return 403;
+    }
     location / {
         return 200 "app saw secret=[$http_x_origin_verify]";
     }
@@ -71,7 +203,11 @@ CONF
   docker run -d --name "$TAG-app" --network "$TAG-local" --network-alias grampsweb \
     -v "$WORK/app.conf:/etc/nginx/conf.d/default.conf:ro" "$IMAGE" >/dev/null
   docker run -d --name "$TAG-proxy" --network "$TAG-local" \
+    -v "$BUNDLE/nginx-main.conf:/etc/nginx/nginx.conf:ro" \
     -v "$BUNDLE/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+    -v "$BUNDLE/activity.js:/etc/nginx/activity.js:ro" \
+    -v "$WORK/activity.map:/etc/nginx/activity.map:ro" \
+    -v "$WORK/log:/var/log/gramps" \
     -v "$WORK/origin-secret.map:/etc/nginx/origin-secret.map:ro" \
     -v "$WORK/origin-enforce.map:/etc/nginx/origin-enforce.map:ro" \
     -v "$WORK/tls:/etc/gramps/tls:ro" "$IMAGE" >/dev/null
@@ -124,6 +260,7 @@ main() {
   assert_eq "8080, no secret: served (loopback health listener)" "200" "$(probe "$TAG-local" "http://$LOCAL_IP:8080/")"
   assert_eq "the public log line records the result" "yes" \
     "$(docker logs "$TAG-proxy" 2>&1 | grep -q 'origin_secret=0 enforce=1 403' && echo yes || echo no)"
+  check_activity
 
   # Log mode, switched the way the deploy does it: rewrite in place, reload.
   printf 'default 0;\n' >"$WORK/origin-enforce.map"
