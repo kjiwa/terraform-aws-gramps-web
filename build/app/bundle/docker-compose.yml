@@ -66,10 +66,14 @@ services:
       - "443:443"
       - "127.0.0.1:80:8080"
     volumes:
+      - ./nginx-main.conf:/etc/nginx/nginx.conf:ro
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./activity.js:/etc/nginx/activity.js:ro
+      - ./activity.map:/etc/nginx/activity.map:ro
       - ./origin-secret.map:/etc/nginx/origin-secret.map:ro
       - ./origin-enforce.map:/etc/nginx/origin-enforce.map:ro
       - /etc/gramps/tls:/etc/gramps/tls:ro
+      - /var/log/gramps:/var/log/gramps
     depends_on:
       - grampsweb
     networks:

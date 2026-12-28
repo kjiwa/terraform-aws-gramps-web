@@ -4,7 +4,8 @@
 # missing, naming each:
 #   - docker.service is active;
 #   - every image given as an argument is in the local image store;
-#   - the baked scripts are installed and their units enabled.
+#   - the baked scripts are installed and their units enabled;
+#   - logrotate and the activity log's policy are installed.
 # It does not boot the finished AMI: cloud-init, user data, the volume attach
 # and the app starting are left to the first launch.
 #
@@ -40,6 +41,11 @@ check_scripts() {
   done
 }
 
+check_rotation() {
+  [ -x "$SMOKE_ROOT/usr/sbin/logrotate" ] || fail "logrotate is not installed"
+  [ -f "$SMOKE_ROOT/etc/logrotate.d/gramps-user-activity" ] || fail "/etc/logrotate.d/gramps-user-activity is not present"
+}
+
 check_units() {
   for _check_units_name in $UNITS; do
     systemctl is-enabled --quiet "$_check_units_name" || fail "$_check_units_name is not enabled"
@@ -54,6 +60,7 @@ main() {
   check_docker
   check_images "$@"
   check_scripts
+  check_rotation
   check_units
   if [ "$FAILURES" -ne 0 ]; then
     echo "[smoke] $FAILURES check(s) failed" >&2

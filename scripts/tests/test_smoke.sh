@@ -33,10 +33,13 @@ STUB
 chmod +x "$WORK/bin/"*
 PATH="$WORK/bin:$PATH"
 
-# A complete image: the baked scripts.
+# A complete image: the baked scripts, logrotate and the activity log's policy.
 build_root() {
   rm -rf "$WORK/root"
-  mkdir -p "$WORK/root/usr/local/bin"
+  mkdir -p "$WORK/root/usr/local/bin" "$WORK/root/usr/sbin" "$WORK/root/etc/logrotate.d"
+  printf '#!/bin/sh\n' >"$WORK/root/usr/sbin/logrotate"
+  chmod +x "$WORK/root/usr/sbin/logrotate"
+  : >"$WORK/root/etc/logrotate.d/gramps-user-activity"
   for _bin in gramps-spot-drain gramps-health-watchdog gramps-rightsize-watchdog keel-rightsize-check; do
     printf '#!/bin/sh\n' >"$WORK/root/usr/local/bin/$_bin"
     chmod +x "$WORK/root/usr/local/bin/$_bin"
@@ -69,6 +72,14 @@ main() {
   rm "$WORK/root/usr/local/bin/gramps-spot-drain"
   assert_eq "a missing installed script is named" "1" \
     "$(run_smoke -- valkey:9 | grep -c 'gramps-spot-drain is not installed')"
+  build_root
+  rm "$WORK/root/usr/sbin/logrotate"
+  assert_eq "a missing logrotate is named" "1" \
+    "$(run_smoke -- valkey:9 | grep -c 'logrotate is not installed')"
+  build_root
+  rm "$WORK/root/etc/logrotate.d/gramps-user-activity"
+  assert_eq "a missing rotation policy is named" "1" \
+    "$(run_smoke -- valkey:9 | grep -c 'logrotate.d/gramps-user-activity is not present')"
   assert_eq "no images given is a usage error" "1" "$(run_smoke -- | grep -c 'usage')"
   finish
 }

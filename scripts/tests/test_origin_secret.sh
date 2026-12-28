@@ -164,7 +164,7 @@ ssm_optional() { :; }'
   }
   last_line() { printf '%s\n' "$1" | tail -n 1; }
   has_line() { printf '%s\n' "$1" | grep -c -e "$2" || true; }
-  _mounts="-v $WORK/compose/nginx.conf:/etc/nginx/conf.d/default.conf:ro -v $WORK/compose/origin-secret.map:/etc/nginx/origin-secret.map:ro -v $WORK/compose/origin-enforce.map:/etc/nginx/origin-enforce.map:ro -v /etc/gramps/tls:/etc/gramps/tls:ro"
+  _mounts="-v $WORK/compose/nginx-main.conf:/etc/nginx/nginx.conf:ro -v $WORK/compose/nginx.conf:/etc/nginx/conf.d/default.conf:ro -v $WORK/compose/activity.js:/etc/nginx/activity.js:ro -v $WORK/compose/activity.map:/etc/nginx/activity.map:ro -v $WORK/compose/origin-secret.map:/etc/nginx/origin-secret.map:ro -v $WORK/compose/origin-enforce.map:/etc/nginx/origin-enforce.map:ro -v /etc/gramps/tls:/etc/gramps/tls:ro -v /var/log/gramps:/var/log/gramps"
 
   _start_out="$(run_start A=1)"
   assert_eq "application_start: check the config in a throwaway container, up, wait, test, reload" \

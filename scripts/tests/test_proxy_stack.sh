@@ -5,9 +5,10 @@
 # 48-character secret (what the module generates), application_start.sh runs
 # for real, and the proxy answers on 443 and on the loopback listener ten
 # seconds later. Then the maps change (enforce mode, a new secret, an extra),
-# the proxy is recreated, and the same holds. Only the host ports, the TLS
-# directory and the app image (a stand-in that answers on 5000) are
-# substituted, and validate_service.sh runs for real against the stack in each
+# the proxy is recreated, and the same holds. The activity switch is rendered by
+# the same hook and takes effect on the running proxy. Only the host ports, the
+# TLS and activity log directories and the app image (a stand-in that answers on
+# 5000) are substituted, and validate_service.sh runs for real against the stack in each
 # phase (its image prune is shimmed away). nginx.conf alone cannot catch what this does: a map key too
 # long for map_hash_bucket_size only fails when the real secret is loaded.
 # Skipped without a reachable Docker daemon or the image.
@@ -49,6 +50,33 @@ proxy_image() {
   awk '$1 == "proxy:" { in_svc = 1 } in_svc && $1 == "image:" { print $2; exit }' "$BUNDLE/docker-compose.yml"
 }
 
+# render_activity VALUE: after_install.sh's render_user_activity, with SSM stubbed.
+render_activity() {
+  _render_activity_fn="$(awk '/^render_user_activity\(\) \{/ { p = 1 } p { print } p && /^}/ { exit }' "$BUNDLE/scripts/after_install.sh")"
+  sh -c "set -eu
+log() { :; }
+COMPOSE_DIR='$WORK'
+SSM_FRONTEND_CONFIG_PARAM=/gramps-web/prod/frontend-config
+ssm_optional() { echo '$1'; }
+$_render_activity_fn
+render_user_activity"
+}
+
+# activity_lines: the logged token requests.
+activity_lines() {
+  if [ -f "$WORK/log/user-activity.log" ]; then
+    awk 'END { print NR }' "$WORK/log/user-activity.log"
+  else
+    echo 0
+  fi
+}
+
+# token_refresh: a token refresh on 443, then the time its log line needs.
+token_refresh() {
+  status -X POST -H "X-Origin-Verify: $1" "https://127.0.0.1:$PORT_TLS/api/token/refresh/" >/dev/null
+  sleep 1
+}
+
 # render MODE SECRET EXTRA: after_install.sh's render_origin_secret, with SSM stubbed.
 render() {
   _render_fn="$(awk '/^render_origin_secret\(\) \{/ { p = 1 } p { print } p && /^}/ { exit }' "$BUNDLE/scripts/after_install.sh")"
@@ -63,17 +91,18 @@ render_origin_secret"
 }
 
 setup() {
-  mkdir -p "$WORK/tls" "$WORK/data"
+  mkdir -p "$WORK/tls" "$WORK/data" "$WORK/log"
   for _d in db users secret index cache backups tmp; do mkdir -p "$WORK/data/$_d"; done
   openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=origin.example.org -days 1 \
     -keyout "$WORK/tls/privkey.pem" -out "$WORK/tls/fullchain.pem" 2>/dev/null
-  cp "$BUNDLE/nginx.conf" "$WORK/nginx.conf"
+  cp "$BUNDLE/nginx.conf" "$BUNDLE/nginx-main.conf" "$BUNDLE/activity.js" "$WORK/"
   python3 - "$BUNDLE/docker-compose.yml" "$WORK" "$PORT_TLS" "$PORT_LOOP" <<'PY'
 import sys
 src, work, tls, loop = sys.argv[1:]
 s = open(src).read()
 for old, new in (('"443:443"', f'"{tls}:443"'), ('"127.0.0.1:80:8080"', f'"127.0.0.1:{loop}:8080"'),
-                 ("/etc/gramps/tls:/etc/gramps/tls:ro", f"{work}/tls:/etc/gramps/tls:ro")):
+                 ("/etc/gramps/tls:/etc/gramps/tls:ro", f"{work}/tls:/etc/gramps/tls:ro"),
+                 ("/var/log/gramps:/var/log/gramps", f"{work}/log:/var/log/gramps")):
     assert old in s, old
     s = s.replace(old, new)
 open(work + "/docker-compose.yml", "w").write(s)
@@ -184,23 +213,29 @@ main() {
 
   # 1. First start, log mode.
   render log "$SECRET_A" ""
+  render_activity off
   start_stack
   stays_up "log mode, first start"
   assert_eq "log mode: 443 serves without the header" "200" "$(status "https://127.0.0.1:$PORT_TLS/")"
   assert_eq "log mode: 443 serves with the secret" "200" "$(status -H "X-Origin-Verify: $SECRET_A" "https://127.0.0.1:$PORT_TLS/")"
   assert_eq "log mode: the loopback listener serves" "200" "$(status "http://127.0.0.1:$PORT_LOOP/")"
   assert_eq "log mode: validate_service.sh passes" "ok" "$(validate)"
+  token_refresh "$SECRET_A"
+  assert_eq "activity switch off: nothing is logged" "0" "$(activity_lines)"
 
   # 2. The update path: maps rewritten in place under the running proxy, no
   # recreate, then application_start.sh (nginx -t and reload).
   _main_id="$(proxy_id)"
   render enforce "$SECRET_B" ""
+  render_activity on
   start_stack
   assert_eq "in-place update: the proxy container is the same" "$_main_id" "$(proxy_id)"
   assert_eq "in-place update: no header is 403" "403" "$(await_status 403 "https://127.0.0.1:$PORT_TLS/")"
   assert_eq "in-place update: the new secret is served" "200" "$(await_status 200 -H "X-Origin-Verify: $SECRET_B" "https://127.0.0.1:$PORT_TLS/")"
   assert_eq "in-place update: the old secret is refused" "403" "$(await_status 403 -H "X-Origin-Verify: $SECRET_A" "https://127.0.0.1:$PORT_TLS/")"
   assert_eq "in-place update: validate_service.sh passes" "ok" "$(validate)"
+  token_refresh "$SECRET_B"
+  assert_eq "activity switched on in place: the token request is logged" "1" "$(activity_lines)"
 
   # 3. A recreate with changed maps.
   render enforce "$SECRET_B" "$EXTRA,$SECRET_A"
