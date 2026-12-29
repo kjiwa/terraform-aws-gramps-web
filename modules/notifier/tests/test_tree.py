@@ -123,6 +123,16 @@ def test_scope_leaves_out_private_people_but_passes_through_them(build):
     assert ids(tree.scope(build.tree(), ["I1"])) == ["I1", "I3"]
 
 
+@pytest.mark.parametrize("hidden", ["event", "reference"])
+def test_scope_leaves_out_a_person_whose_death_is_private(build, hidden):
+    build.person("i1", "one")
+    build.person("i2", "two", death=(1, 2, 1990))
+    build.person("i3", "three", death=(1, 2, 1990))
+    build.family("f1", children=["i1", "i2", "i3"])
+    build.hide_death("i2", hidden)
+    assert ids(tree.scope(build.tree(), ["I1"])) == ["I1", "I3"]
+
+
 @pytest.mark.parametrize(
     "alive, death, expected",
     [

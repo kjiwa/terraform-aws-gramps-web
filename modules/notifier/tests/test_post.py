@@ -214,6 +214,32 @@ def test_private_people_are_left_out(build):
     assert post.anniversaries(build.tree(), everyone(build), week(), True) == []
 
 
+@pytest.mark.parametrize("include_deceased", [True, False])
+@pytest.mark.parametrize("partner", ["father_handle", "mother_handle"])
+@pytest.mark.parametrize("hidden", ["event", "reference"])
+def test_a_private_death_leaves_the_person_out_of_every_section(
+    build, hidden, partner, include_deceased
+):
+    build.person("i1", "Hidden", birth=(4, 1, 1950), death=(5, 1, 2000), photos=["m1"])
+    build.person("i2", "Partner")
+    couple = {"father_handle": "i2", "mother_handle": "i2", partner: "i1"}
+    build.family(
+        "f1",
+        father=couple["father_handle"],
+        mother=couple["mother_handle"],
+        events=[build.event("Marriage", (6, 1, 1970))],
+    )
+    build.hide_death("i1", hidden)
+    build.change("Person", "i1")
+    loaded = build.tree()
+    people = tree.scope(loaded, ["I2"])
+    pick = post.archive_pick(loaded, people, 0)
+    written = post.text(
+        loaded, people, week(), pick, "example.org", ALL, include_deceased
+    )
+    assert written is None
+
+
 def anniversary(build, divorced=False, private=False, death=None, partner=""):
     build.person("i1", "one", death=death)
     build.person("i2", "two", private=partner == "private")

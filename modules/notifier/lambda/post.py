@@ -161,7 +161,7 @@ def _couple(tree, family):
     couple = [
         tree.people.get(family[key]) for key in ("father_handle", "mother_handle")
     ]
-    if not all(person and family_tree.visible(person) for person in couple):
+    if not all(person and family_tree.nameable(tree, person) for person in couple):
         return None
     return couple
 
@@ -214,7 +214,7 @@ def additions(tree):
     people = sum(
         kind == "Person"
         and handle in tree.people
-        and family_tree.visible(tree.people[handle])
+        and family_tree.nameable(tree, tree.people[handle])
         for kind, handle in added
     )
     photos = sum(

@@ -142,10 +142,26 @@ def related(tree, roots):
     return blood | partners
 
 
+def nameable(tree, person):
+    """Whether the post may name the person at all.
+
+    Someone whose death is private is left out: listing them as living is wrong,
+    and listing them as dead tells it.
+    """
+    hidden_death = (
+        person["death_ref_index"] >= 0
+        and vital(tree, person, "death_ref_index") is None
+    )
+    return visible(person) and not hidden_death
+
+
 def scope(tree, roots):
     """The related people who may be named, ordered by Gramps ID."""
     people = (tree.people[handle] for handle in related(tree, roots))
-    return sorted(filter(visible, people), key=lambda person: person["gramps_id"])
+    return sorted(
+        (person for person in people if nameable(tree, person)),
+        key=lambda person: person["gramps_id"],
+    )
 
 
 def living(tree, person):

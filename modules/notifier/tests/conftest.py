@@ -101,6 +101,13 @@ class Builder:
             self.people[child]["parent_family_list"].append(handle)
         return self.families[handle]
 
+    def hide_death(self, handle, hidden):
+        """Makes the person's death event, or their reference to it, private."""
+        person = self.people[handle]
+        ref = person["event_ref_list"][person["death_ref_index"]]
+        record = ref if hidden == "reference" else self.events[ref["ref"]]
+        record["private"] = True
+
     def change(self, obj_class, handle, trans_type=0):
         self.changes.append(
             {"obj_class": obj_class, "obj_handle": handle, "trans_type": trans_type}
