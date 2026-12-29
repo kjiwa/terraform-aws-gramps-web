@@ -183,6 +183,71 @@ run "security_headers_policy_sets_hsts_nosniff_referrer_and_frame_ancestors" {
     condition     = strcontains(aws_cloudfront_response_headers_policy.security.security_headers_config[0].content_security_policy[0].content_security_policy, "frame-ancestors")
     error_message = "A frame-ancestors CSP must be set."
   }
+  assert {
+    condition = anytrue([
+      for h in aws_cloudfront_response_headers_policy.security.custom_headers_config[0].items :
+      h.header == "X-Robots-Tag" && h.value == "noindex" && h.override
+    ])
+    error_message = "X-Robots-Tag: noindex must be set, so search engines drop the site."
+  }
+}
+
+run "privacy_page_is_off_by_default" {
+  command = plan
+  module {
+    source = "./modules/edge"
+  }
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = length(aws_cloudfront_function.privacy_index) == 0
+    error_message = "Without the privacy page there must be no rewrite function."
+  }
+  assert {
+    condition = alltrue([
+      for b in aws_cloudfront_distribution.primary.ordered_cache_behavior :
+      !startswith(b.path_pattern, "/_privacy")
+    ])
+    error_message = "Without the privacy page no behavior may claim /_privacy."
+  }
+}
+
+run "privacy_page_is_served_from_the_static_origin" {
+  command = plan
+  module {
+    source = "./modules/edge"
+  }
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    privacy_page = true
+  }
+
+  assert {
+    condition = one([
+      for b in aws_cloudfront_distribution.primary.ordered_cache_behavior :
+      b.target_origin_id if b.path_pattern == "/_privacy*"
+    ]) == "errors-s3"
+    error_message = "/_privacy* must be served from the error-pages bucket."
+  }
+  assert {
+    condition = one([
+      for b in aws_cloudfront_distribution.primary.ordered_cache_behavior :
+      one(b.function_association).event_type if b.path_pattern == "/_privacy*"
+    ]) == "viewer-request"
+    error_message = "/_privacy* must run the index rewrite at viewer-request."
+  }
+  assert {
+    condition = index(
+      aws_cloudfront_distribution.primary.ordered_cache_behavior[*].path_pattern, "/_privacy*"
+    ) < index(aws_cloudfront_distribution.primary.ordered_cache_behavior[*].path_pattern, "*.js")
+    error_message = "/_privacy* must match before the static-asset patterns."
+  }
 }
 
 run "app_and_static_behaviors_carry_the_headers_policy" {

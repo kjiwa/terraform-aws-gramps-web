@@ -329,6 +329,34 @@ run "alert_email_must_be_an_address" {
   expect_failures = [var.alert_email]
 }
 
+run "privacy_contact_email_must_be_an_address" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    privacy_contact_email = "not-an-email"
+  }
+  expect_failures = [var.privacy_contact_email]
+}
+
+run "privacy_page_follows_the_contact_address" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    privacy_contact_email = "privacy@example.org"
+  }
+
+  assert {
+    condition     = output.privacy_url == "https://example.org/_privacy/"
+    error_message = "privacy_url must be the page's URL when a contact address is set."
+  }
+}
+
 run "domains_must_include_the_primary" {
   command = plan
   providers = {

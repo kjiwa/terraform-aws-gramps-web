@@ -10,6 +10,7 @@ on:
     branches: [main, master]
     paths:
       - 'build/web/**'
+      - 'modules/edge/functions/**'
   workflow_dispatch:
 
 permissions:

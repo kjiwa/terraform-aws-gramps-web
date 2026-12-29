@@ -1,4 +1,5 @@
-# Static CloudFront custom error pages (502/503/504). Terraform owns the
+# Static CloudFront custom error pages (502/503/504), and the privacy page
+# under _privacy/ (privacy.tf). Terraform owns the
 # bucket, OAC, and read policy below; page content is owned by
 # build/web/src/error/ and published directly to this bucket by the
 # gramps-web-frontend CodeBuild project (modules/web-build) -- there
