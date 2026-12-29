@@ -74,6 +74,15 @@ data "aws_iam_policy_document" "forward" {
     resources = ["${aws_s3_bucket.mail[0].arn}/*"]
   }
 
+  # Without it S3 answers access denied for an expired message, which the
+  # function could not tell from a real denial.
+  statement {
+    sid       = "ListMail"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.mail[0].arn]
+  }
+
   statement {
     sid       = "SESSend"
     effect    = "Allow"

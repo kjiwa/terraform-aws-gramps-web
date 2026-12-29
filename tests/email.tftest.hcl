@@ -161,6 +161,51 @@ run "alert_email_at_the_primary_domain_cannot_receive_the_forward" {
   expect_failures = [var.privacy_contact_forward]
 }
 
+run "local_part_too_long_for_a_reply_address_fails" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    privacy_contact_email = "privacy-and-data-contact@example.org"
+  }
+  expect_failures = [var.privacy_contact_forward]
+}
+
+run "longest_local_part_forwards" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    privacy_contact_email = "privacy-or-data-contact@example.org"
+  }
+
+  assert {
+    condition     = local.privacy_forward
+    error_message = "A 23-character local part leaves room for the reply label and must be forwarded."
+  }
+}
+
+run "long_local_part_is_allowed_when_not_forwarded" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    privacy_contact_email   = "privacy-and-data-contact@example.org"
+    privacy_contact_forward = false
+  }
+
+  assert {
+    condition     = !local.privacy_forward
+    error_message = "The local-part limit applies only to a forwarded address."
+  }
+}
+
 run "forwarding_receives_the_one_address" {
   command = plan
   module {
@@ -171,6 +216,7 @@ run "forwarding_receives_the_one_address" {
       aws_ses_receipt_rule.forward,
       aws_route53_record.inbound_mx,
       aws_s3_bucket_lifecycle_configuration.mail,
+      aws_iam_role_policy.forward,
     ]
   }
   variables {
@@ -179,6 +225,7 @@ run "forwarding_receives_the_one_address" {
     forward = {
       address         = "privacy@example.org"
       to              = "ops@example.net"
+      site_title      = "Example Family"
       alert_topic_arn = "arn:aws:sns:us-east-1:123456789012:gramps-web-alerts"
     }
   }
@@ -198,6 +245,17 @@ run "forwarding_receives_the_one_address" {
   assert {
     condition     = aws_s3_bucket_lifecycle_configuration.mail[0].rule[0].expiration[0].days == 30
     error_message = "Stored mail must expire after 30 days."
+  }
+  assert {
+    condition     = aws_lambda_function.forward[0].environment[0].variables.SITE_TITLE == "Example Family"
+    error_message = "The function must be given the site title a relayed reply is sent under."
+  }
+  assert {
+    condition = contains(
+      flatten(data.aws_iam_policy_document.forward[0].statement[*].actions),
+      "s3:ListBucket",
+    )
+    error_message = "The function must be able to list the mail bucket, or an expired original reads as access denied."
   }
 }
 

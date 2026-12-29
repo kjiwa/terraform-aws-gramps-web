@@ -24,6 +24,7 @@ module "email" {
   forward = local.privacy_forward ? {
     address         = lower(var.privacy_contact_email)
     to              = var.alert_email
+    site_title      = local.site_title
     alert_topic_arn = module.monitoring.alert_topic_arn
   } : null
 }
