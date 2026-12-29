@@ -199,6 +199,13 @@ check_callbacks() {
   check_callbacks_unlogged
   assert_eq "no code reaches the activity log" "0" \
     "$(grep -cE "$PROVIDER_CODE|gramps-one-time-code|gramps-link-code" "$WORK/log/user-activity.log" || true)"
+  assert_eq "the public log records a callback's path" "yes" \
+    "$(docker logs "$TAG-proxy" 2>&1 | grep -q " \"$CALLBACK/google\"\$" && echo yes || echo no)"
+  assert_eq "and not its query string, which carries the provider's code" "0" \
+    "$(docker logs "$TAG-proxy" 2>&1 | grep -c "$PROVIDER_CODE" || true)"
+  public_get "/?kept=query" >/dev/null
+  assert_eq "the public log keeps any other query string" "yes" \
+    "$(docker logs "$TAG-proxy" 2>&1 | grep -q '"/?kept=query"$' && echo yes || echo no)"
 }
 
 check_refused() {

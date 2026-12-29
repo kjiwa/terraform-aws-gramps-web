@@ -225,9 +225,13 @@ def sign_in_rows(counts, providers):
 
 
 def sign_in_methods(counts, providers):
-    """Password, the configured providers, then any other with lines."""
-    removed = {method for method, _ in counts} - {PASSWORD, *providers}
-    return [PASSWORD, *providers, *sorted(removed)]
+    """Password, the configured providers, then any other with a sign-in.
+
+    Anyone can request an unconfigured provider's callback, so its failures
+    alone do not list it.
+    """
+    signed_in = {method for (method, accepted), n in counts.items() if accepted and n}
+    return [PASSWORD, *providers, *sorted(signed_in - {PASSWORD, *providers})]
 
 
 def method_split(by_method):

@@ -305,6 +305,23 @@ def test_unconfigured_providers_follow_the_configured_ones():
     )
 
 
+def test_a_probed_callback_leaves_the_password_rows_alone():
+    client = fake_logs(
+        sign_ins=[(TOKEN, "200", 9), (TOKEN, "403", 1), (GOOGLE, "404", 500)]
+    )
+    assert sign_in_rows(client=client) == [
+        row("Sign-ins in 30 days", 9, "Password sign-ins the site accepted."),
+        row("Failed sign-ins in 30 days", 1, "Password sign-ins the site refused."),
+    ]
+
+
+def test_a_removed_provider_keeps_its_failures_beside_its_sign_ins():
+    client = fake_logs(sign_ins=[(GOOGLE, "302", 3), (GOOGLE, "401", 2)])
+    _, failed = sign_in_rows(client=client)
+    assert failed["value"] == 2
+    assert failed["caption"] == "Refused or failed: 0 by password, 2 with Google."
+
+
 def test_caption_counts_group_thousands_like_the_values():
     client = fake_logs(sign_ins=[(TOKEN, "200", 48213), (GOOGLE, "302", 1000)])
     accepted, _ = sign_in_rows(client=client, providers=("google",))

@@ -62,7 +62,7 @@ An outage is recorded only when the `site_down` alarm fires, so outages shorter 
 | One per user with activity, most recent first | The full name, or the username without one, with the username in brackets when users share a name; the UTC date of the last accepted token refresh; and the role. |
 | No activity in 365 days (N) | A closed group of the other users, by name, each with its role. Absent when every user has activity. |
 
-With a provider configured, or provider sign-ins logged in the last 30 days, both sign-in rows are totals over every method and each caption gives the count per method, for example "Accepted by the site: 9 by password, 3 with Google, 2 with Microsoft.". Otherwise both count password sign-ins and say so.
+With a provider configured, or a provider sign-in accepted in the last 30 days, both sign-in rows are totals over every method and each caption gives the count per method, for example "Accepted by the site: 9 by password, 3 with Google, 2 with Microsoft.". Otherwise both count password sign-ins and say so.
 
 Limits:
 
