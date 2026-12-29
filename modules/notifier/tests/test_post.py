@@ -256,7 +256,7 @@ def test_anniversaries_left_out(build, arguments):
 def test_an_anniversary_with_a_dead_partner_shows_the_year(build):
     loaded, people = anniversary(build, death=(1, 1, 2000))
     assert post.anniversaries(loaded, people, week(), True) == [
-        "Wed 6 Jan: one Velji and two Velji (1970)"
+        "Wed 6 Jan: one Velji and two Velji (married 1970)"
     ]
 
 

@@ -186,7 +186,7 @@ def anniversaries(tree, people, window, include_deceased):
         label = " and ".join(family_tree.name(p) for p in couple)
         married = family_tree.year(wedding)
         if dead and married:
-            label += f" ({married})"
+            label += f" (married {married})"
         entries.append((family_tree.month_day(wedding), label))
     return _dated_lines(window, entries)
 
