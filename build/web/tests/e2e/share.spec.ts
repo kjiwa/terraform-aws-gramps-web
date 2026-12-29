@@ -202,6 +202,26 @@ for (const [name, first] of [
   });
 }
 
+test('keeps the sign-in when a refresh fails, and tries again', async ({ page }) => {
+  await device(page);
+  let restarted = false;
+  await serve(page, (route) => {
+    const request = route.request();
+    if (request.url().endsWith('/api/token/refresh/')) {
+      if (restarted) return route.fulfill({ json: { access_token: 'new' } });
+      restarted = true;
+      return route.fulfill({ status: 502 });
+    }
+    const authorization = request.headers()['authorization'];
+    return authorization === 'Bearer new' ? photo(route) : route.fulfill({ status: 401 });
+  });
+  await page.goto(LINK);
+  await expect(page.getByText('The photo did not load.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeHidden();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(image(page)).toBeVisible();
+});
+
 test('gives up on a photo that never arrives, and tries again', async ({ page }) => {
   await device(page);
   await page.clock.install();

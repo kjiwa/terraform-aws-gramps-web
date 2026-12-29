@@ -82,15 +82,28 @@ describe('authorizedFetch', () => {
     expect(calls(REFRESH)).toHaveLength(1);
   });
 
+  const answers = (status: number) => () => Promise.resolve(new Response('', { status }));
+
+  it.each([401, 403, 422])('is signed out when the refresh answers %i', async (status) => {
+    signIn();
+    expired(401, answers(status));
+    await expect(authorizedFetch(PHOTO)).rejects.toThrow(SignedOut);
+  });
+
   it.each([
-    ['refused', () => Promise.resolve(new Response('', { status: 401 }))],
-    ['without a token', () => Promise.resolve(Response.json({}))],
-    ['not JSON', () => Promise.resolve(new Response('<html>'))],
-    ['unreachable', () => Promise.reject(new TypeError('offline'))],
-  ])('is signed out when the refresh is %s', async (_name, refresh) => {
+    ['answers 429', answers(429)],
+    ['answers 500', answers(500)],
+    ['answers 502', answers(502)],
+    ['answers 503', answers(503)],
+    ['sends no token', () => Promise.resolve(Response.json({}))],
+    ['sends no JSON', () => Promise.resolve(new Response('<html>'))],
+    ['cannot be reached', () => Promise.reject(new TypeError('offline'))],
+  ])('fails, still signed in, when the refresh %s', async (_name, refresh) => {
     signIn();
     expired(401, refresh);
-    await expect(authorizedFetch(PHOTO)).rejects.toThrow(SignedOut);
+    const error: unknown = await authorizedFetch(PHOTO).catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(SignedOut);
   });
 
   it('is signed out on 401 with no refresh token', async () => {

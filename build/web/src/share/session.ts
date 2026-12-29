@@ -2,6 +2,10 @@
 
 export class SignedOut extends Error {}
 
+// gramps-web-api's answers to a refresh token it will not take: expired or of a deleted
+// user (401), revoked by a password change or a disabled account (403), malformed (422).
+const REFUSED = [401, 403, 422];
+
 async function requestAccessToken(signal?: AbortSignal): Promise<string> {
   const refresh = localStorage.getItem('refresh_token');
   if (!refresh) throw new SignedOut();
@@ -10,9 +14,10 @@ async function requestAccessToken(signal?: AbortSignal): Promise<string> {
     headers: { Authorization: `Bearer ${refresh}`, Accept: 'application/json' },
     signal,
   });
-  if (!response.ok) throw new SignedOut();
+  if (REFUSED.includes(response.status)) throw new SignedOut();
+  if (!response.ok) throw new Error(`Refresh: HTTP ${response.status}`);
   const { access_token: access } = (await response.json()) as { access_token?: string };
-  if (!access) throw new SignedOut();
+  if (!access) throw new Error('Refresh: no access token');
   localStorage.setItem('access_token', access);
   return access;
 }
@@ -22,14 +27,9 @@ async function requestAccessToken(signal?: AbortSignal): Promise<string> {
 let inFlight: Promise<string> | null = null;
 
 function refreshAccessToken(signal?: AbortSignal): Promise<string> {
-  inFlight ??= requestAccessToken(signal)
-    .catch((error: unknown) => {
-      // A refresh that was given up on says nothing about the sign-in.
-      throw signal?.aborted ? error : new SignedOut();
-    })
-    .finally(() => {
-      inFlight = null;
-    });
+  inFlight ??= requestAccessToken(signal).finally(() => {
+    inFlight = null;
+  });
   return inFlight;
 }
 
