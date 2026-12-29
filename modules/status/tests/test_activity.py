@@ -33,6 +33,7 @@ def user(user_id, name, full_name="", role=3):
 TOKEN = "/api/token/"
 GOOGLE = "/api/oidc/callback/google"
 MICROSOFT = "/api/oidc/callback/microsoft"
+UNCOUNTED = " The weekly post's own sign-ins are not counted."
 BOTH = ("google", "microsoft")
 
 
@@ -126,6 +127,11 @@ def test_only_successful_refreshes_of_a_known_user_count_as_activity():
     assert 'user != "-"' in activity.LAST_ACTIVE_QUERY
 
 
+@pytest.mark.parametrize("query", ["LAST_ACTIVE_QUERY", "SIGN_IN_QUERY"])
+def test_queries_leave_the_notifier_out(query):
+    assert ' | filter client != "notifier" | ' in getattr(activity, query)
+
+
 def test_user_row_shows_the_last_date_and_role():
     facts, _ = collect(
         fake_logs(last=[("a", "2026-06-12 23:59:59.999")]),
@@ -171,6 +177,8 @@ def test_count_rows_say_what_they_measure():
     assert "session" in captions["Active in 24 hours"]
     assert "accepted" in captions["Sign-ins in 30 days"]
     assert "refused" in captions["Failed sign-ins in 30 days"]
+    assert captions["Sign-ins in 30 days"].endswith(UNCOUNTED)
+    assert captions["Failed sign-ins in 30 days"].endswith(UNCOUNTED)
 
 
 @pytest.mark.parametrize("full_name", ["", None])
@@ -226,8 +234,16 @@ def test_without_providers_the_rows_are_password_only():
         sign_ins=[(TOKEN, "200", 12), (TOKEN, "403", 3), (TOKEN, "429", 7)]
     )
     assert sign_in_rows(client=client) == [
-        row("Sign-ins in 30 days", 12, "Password sign-ins the site accepted."),
-        row("Failed sign-ins in 30 days", 3, "Password sign-ins the site refused."),
+        row(
+            "Sign-ins in 30 days",
+            12,
+            "Password sign-ins the site accepted." + UNCOUNTED,
+        ),
+        row(
+            "Failed sign-ins in 30 days",
+            3,
+            "Password sign-ins the site refused." + UNCOUNTED,
+        ),
     ]
 
 
@@ -240,12 +256,14 @@ def test_configured_providers_without_lines_show_zeros():
         row(
             "Sign-ins in 30 days",
             0,
-            "Accepted by the site: 0 by password, 0 with Google, 0 with Microsoft.",
+            "Accepted by the site: 0 by password, 0 with Google, 0 with Microsoft."
+            + UNCOUNTED,
         ),
         row(
             "Failed sign-ins in 30 days",
             0,
-            "Refused or failed: 0 by password, 0 with Google, 0 with Microsoft.",
+            "Refused or failed: 0 by password, 0 with Google, 0 with Microsoft."
+            + UNCOUNTED,
         ),
     ]
 
@@ -266,12 +284,14 @@ def test_totals_cover_every_method_and_the_captions_split_them():
         row(
             "Sign-ins in 30 days",
             14,
-            "Accepted by the site: 9 by password, 3 with Google, 2 with Microsoft.",
+            "Accepted by the site: 9 by password, 3 with Google, 2 with Microsoft."
+            + UNCOUNTED,
         ),
         row(
             "Failed sign-ins in 30 days",
             4,
-            "Refused or failed: 1 by password, 0 with Google, 3 with Microsoft.",
+            "Refused or failed: 1 by password, 0 with Google, 3 with Microsoft."
+            + UNCOUNTED,
         ),
     ]
 
@@ -288,9 +308,12 @@ def test_provider_lines_are_counted_after_the_provider_is_removed():
     accepted, failed = sign_in_rows(client=client)
     assert accepted["value"] == 3
     assert accepted["caption"] == (
-        "Accepted by the site: 0 by password, 3 with Google."
+        "Accepted by the site: 0 by password, 3 with Google." + UNCOUNTED
     )
-    assert failed["caption"] == "Refused or failed: 0 by password, 0 with Google."
+    assert (
+        failed["caption"]
+        == "Refused or failed: 0 by password, 0 with Google." + UNCOUNTED
+    )
 
 
 def test_unconfigured_providers_follow_the_configured_ones():
@@ -301,7 +324,7 @@ def test_unconfigured_providers_follow_the_configured_ones():
     assert accepted["value"] == 3
     assert accepted["caption"] == (
         "Accepted by the site: 0 by password, 0 with Microsoft,"
-        " 1 with github, 2 with Google."
+        " 1 with github, 2 with Google." + UNCOUNTED
     )
 
 
@@ -310,8 +333,14 @@ def test_a_probed_callback_leaves_the_password_rows_alone():
         sign_ins=[(TOKEN, "200", 9), (TOKEN, "403", 1), (GOOGLE, "404", 500)]
     )
     assert sign_in_rows(client=client) == [
-        row("Sign-ins in 30 days", 9, "Password sign-ins the site accepted."),
-        row("Failed sign-ins in 30 days", 1, "Password sign-ins the site refused."),
+        row(
+            "Sign-ins in 30 days", 9, "Password sign-ins the site accepted." + UNCOUNTED
+        ),
+        row(
+            "Failed sign-ins in 30 days",
+            1,
+            "Password sign-ins the site refused." + UNCOUNTED,
+        ),
     ]
 
 
@@ -319,14 +348,17 @@ def test_a_removed_provider_keeps_its_failures_beside_its_sign_ins():
     client = fake_logs(sign_ins=[(GOOGLE, "302", 3), (GOOGLE, "401", 2)])
     _, failed = sign_in_rows(client=client)
     assert failed["value"] == 2
-    assert failed["caption"] == "Refused or failed: 0 by password, 2 with Google."
+    assert (
+        failed["caption"]
+        == "Refused or failed: 0 by password, 2 with Google." + UNCOUNTED
+    )
 
 
 def test_caption_counts_group_thousands_like_the_values():
     client = fake_logs(sign_ins=[(TOKEN, "200", 48213), (GOOGLE, "302", 1000)])
     accepted, _ = sign_in_rows(client=client, providers=("google",))
     assert accepted["caption"] == (
-        "Accepted by the site: 48,213 by password, 1,000 with Google."
+        "Accepted by the site: 48,213 by password, 1,000 with Google." + UNCOUNTED
     )
 
 

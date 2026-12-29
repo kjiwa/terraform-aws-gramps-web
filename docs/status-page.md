@@ -72,7 +72,7 @@ Limits:
 - The card is cached for 30 seconds across viewers.
 - A user who has since been deleted stays in the window counts but has no row. If `/api/users/` fails, a Users row reads "Unavailable" in place of the user rows and the group.
 
-**What is logged.** One line for each `POST /api/token/`, `POST /api/token/refresh/` and `GET /api/oidc/callback/<provider>` (account links excepted) on the public listener that passes the origin check: time, path, status, the user's GUID or `-` (always `-` for a callback), and the browser family (Edge, Firefox, Chrome, Safari or other). CloudWatch keeps the lines for 365 days. The instance also keeps a local file, rotated monthly with two old copies.
+**What is logged.** One line for each `POST /api/token/`, `POST /api/token/refresh/` and `GET /api/oidc/callback/<provider>` (account links excepted) on the public listener that passes the origin check: time, path, status, the user's GUID or `-` (always `-` for a callback), and the browser family (Edge, Firefox, Chrome, Safari or other). The weekly post's own sign-ins are marked `notifier` there instead, and the card leaves them out. CloudWatch keeps the lines for 365 days. The instance also keeps a local file, rotated monthly with two old copies.
 
 **Turning it on.** Apply, then deploy: the deploy reads the switch. The instance must run an AMI built from release 1.15 or later, which carries the CloudWatch agent entry and the rotation. An [AMI build](../README.md#base-ami) replaces a running instance only when its AMI is older than `ami_max_age_days`. To move to the new AMI at once, with an outage of minutes:
 

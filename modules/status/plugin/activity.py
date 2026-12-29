@@ -39,17 +39,20 @@ SIGN_IN_ROWS = (
         "Refused or failed",
     ),
 )
+# The weekly post signs in as a user; its lines are marked by the proxy.
+UNCOUNTED = "The weekly post's own sign-ins are not counted."
 
 # The proxy's log line (build/app/bundle/nginx.conf).
 PARSE_LINE = 'parse @message "* * * user=* client=*" as at, uri, status, user, client'
+PEOPLE_LINES = f'{PARSE_LINE} | filter client != "notifier"'
 # The subject is read unverified, so only an accepted token counts.
 LAST_ACTIVE_QUERY = (
-    f"{PARSE_LINE}"
+    f"{PEOPLE_LINES}"
     ' | filter uri = "/api/token/refresh/" and status = "200" and user != "-"'
     " | stats max(@timestamp) as last by user"
 )
 SIGN_IN_QUERY = (
-    f"{PARSE_LINE}"
+    f"{PEOPLE_LINES}"
     f' | filter uri = "{TOKEN_PATH}" or uri like "{CALLBACK_PATH}"'
     " | stats count(*) as n by uri, status"
 )
@@ -218,7 +221,7 @@ def sign_in_rows(counts, providers):
             {
                 "label": f"{label} in {SIGN_IN_DAYS} days",
                 "value": sum(by_method.values()),
-                "caption": caption,
+                "caption": f"{caption} {UNCOUNTED}",
             }
         )
     return rows
