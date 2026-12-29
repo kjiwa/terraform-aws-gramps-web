@@ -78,6 +78,16 @@ output "privacy_url" {
   value       = var.privacy_contact_email != "" ? "https://${var.primary_domain}/_privacy/" : null
 }
 
+output "notifier_password_ssm_path" {
+  description = "SSM SecureString parameter holding the password to give the Gramps Web user notifier (var.notifications), or null when notifications are off."
+  value       = var.notifications.enabled ? module.notifier[0].password_ssm_path : null
+}
+
+output "share_url" {
+  description = "URL of the weekly post's share page (var.notifications.share_post), or null when it is off."
+  value       = local.share_page ? "https://${var.primary_domain}/_share/" : null
+}
+
 output "ami_build_project" {
   description = "AMI CodeBuild project name. Trigger with: aws codebuild start-build --project-name <this>."
   value       = module.ami_build.project_name

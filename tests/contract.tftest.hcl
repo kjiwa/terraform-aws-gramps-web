@@ -47,6 +47,7 @@ override_module {
     smtp_password_ssm_path = "/gramps-web/prod/smtp-password"
     smtp_port              = 587
     smtp_use_starttls      = true
+    identity_arn           = "arn:aws:ses:us-east-1:123456789012:identity/example.org"
   }
 }
 
@@ -907,4 +908,335 @@ run "api_extra_rejects_oidc_keys" {
     api = { extra = { OIDC_ENABLED = "true" } }
   }
   expect_failures = [var.api]
+}
+
+run "notifications_are_off_by_default" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = length(module.notifier) == 0 && !local.share_page
+    error_message = "Without notifications there must be no notifier and no share page."
+  }
+  assert {
+    condition     = output.notifier_password_ssm_path == null && output.share_url == null
+    error_message = "The notifier outputs must be null while it is off."
+  }
+}
+
+run "share_post_turns_on_the_notifier_and_the_share_page" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      enabled          = true
+      include_deceased = true
+      event_types      = ["Birth", "Marriage", "Death"]
+      share_post = {
+        recipients = ["poster@example.net"]
+        roots      = ["I0001"]
+      }
+    }
+  }
+
+  assert {
+    condition     = length(module.notifier) == 1 && local.share_page
+    error_message = "A share post needs the notifier and the share page."
+  }
+  assert {
+    condition     = output.notifier_password_ssm_path == "/gramps-web/prod/notifier-password"
+    error_message = "The output must name the service user's password parameter."
+  }
+  assert {
+    condition     = output.share_url == "https://example.org/_share/"
+    error_message = "share_url must be the share page's URL."
+  }
+}
+
+run "notifications_without_a_share_post_serve_no_page" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = { enabled = true }
+  }
+
+  assert {
+    condition     = length(module.notifier) == 1 && !local.share_page
+    error_message = "Without a share post there is a notifier and no share page."
+  }
+  assert {
+    condition     = output.share_url == null
+    error_message = "share_url must be null without a share post."
+  }
+}
+
+run "notifications_hour_must_not_pass_23" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      hour = 24
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "notifications_hour_must_not_be_negative" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      hour = -1
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "notifications_hour_must_be_whole" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      hour = 8.5
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "share_post_days_must_not_be_empty" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      enabled = true
+      share_post = {
+        recipients = ["poster@example.net"]
+        roots      = ["I0001"]
+        days       = []
+      }
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "share_post_days_must_be_day_names" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      enabled = true
+      share_post = {
+        recipients = ["poster@example.net"]
+        roots      = ["I0001"]
+        days       = ["Sunday"]
+      }
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "share_post_days_must_not_repeat" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      enabled = true
+      share_post = {
+        recipients = ["poster@example.net"]
+        roots      = ["I0001"]
+        days       = ["SUN", "SUN"]
+      }
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "event_types_must_not_be_empty" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      event_types = []
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "event_types_must_be_known" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      event_types = ["Burial"]
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "event_types_must_not_repeat" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      event_types = ["Birth", "Birth"]
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "death_events_need_include_deceased" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      event_types = ["Death"]
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "share_post_needs_a_recipient" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      enabled = true
+      share_post = {
+        recipients = []
+        roots      = ["I0001"]
+      }
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "share_post_recipients_must_be_addresses" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      enabled = true
+      share_post = {
+        recipients = ["poster"]
+        roots      = ["I0001"]
+      }
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "share_post_needs_a_root" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      enabled = true
+      share_post = {
+        recipients = ["poster@example.net"]
+        roots      = []
+      }
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "share_post_roots_hold_no_whitespace" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      enabled = true
+      share_post = {
+        recipients = ["poster@example.net"]
+        roots      = ["I0001 I0002"]
+      }
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "share_post_roots_hold_no_comma" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      enabled = true
+      share_post = {
+        recipients = ["poster@example.net"]
+        roots      = ["I0001,I0002"]
+      }
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "share_post_needs_notifications_enabled" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      share_post = {
+        recipients = ["poster@example.net"]
+        roots      = ["I0001"]
+      }
+    }
+  }
+  expect_failures = [var.notifications]
 }

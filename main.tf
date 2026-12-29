@@ -98,6 +98,7 @@ module "edge" {
   zone_ids         = local.zone_ids
 
   privacy_page     = var.privacy_contact_email != ""
+  share_page       = local.share_page
   status_origins   = var.status.enabled ? module.status[0].origins : []
   status_behaviors = var.status.enabled ? module.status[0].behaviors : []
 
@@ -158,6 +159,25 @@ module "status" {
   disabled_panels              = local.status_disabled_panels
 }
 
+# The weekly share post (see the notifications variable).
+module "notifier" {
+  source = "./modules/notifier"
+  count  = var.notifications.enabled ? 1 : 0
+
+  env              = var.env
+  site_url         = "https://${var.primary_domain}"
+  site_title       = local.site_title
+  from_address     = module.email.from_address
+  ses_identity_arn = module.email.identity_arn
+  alert_topic_arn  = module.monitoring.alert_topic_arn
+
+  timezone         = var.notifications.timezone
+  hour             = var.notifications.hour
+  include_deceased = var.notifications.include_deceased
+  event_types      = var.notifications.event_types
+  share_post       = var.notifications.share_post
+}
+
 # Shared GitHub CodeConnections app used by the web build, the app
 # pipeline, and the AMI build. Created here so there is a single connection to
 # approve once (PENDING -> AVAILABLE) in Developer Tools > Settings >
@@ -167,7 +187,7 @@ resource "aws_codeconnections_connection" "github" {
   provider_type = "GitHub"
 }
 
-# First-party frontend (build/web): the error pages and the privacy page.
+# First-party frontend (build/web): the error, privacy and share pages.
 # Unconditional, unlike status above: the error pages exist regardless of
 # which optional features are on.
 module "web_build" {
@@ -182,6 +202,7 @@ module "web_build" {
   privacy_contact    = var.privacy_contact_email
   oidc_providers     = local.oidc_providers
   user_activity      = var.status.user_activity
+  share_page         = local.share_page
   errors_bucket_name = module.edge.errors_bucket_name
   errors_bucket_arn  = module.edge.errors_bucket_arn
   distribution_id    = module.edge.primary_distribution_id

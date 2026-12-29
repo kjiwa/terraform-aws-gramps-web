@@ -374,6 +374,65 @@ variable "privacy_contact_forward" {
   }
 }
 
+variable "notifications" {
+  description = "Email notices about the family tree (object); off unless enabled. share_post sends recipients, on each of its days at hour, one email holding a post to share with the family: an archive photo, the event_types (Birth, Marriage, Death) falling before the next share day for the families of roots (Gramps IDs, their relatives and partners), and what was added since the last one; without share_post nothing is sent. include_deceased lists the dead too, and Death requires it. Private records are left out. timezone is an IANA name that EventBridge Scheduler checks at apply; hour and the post's dates are read in it. Create the Gramps Web user notifier with the Member role and the password held in the SSM parameter that the notifier_password_ssm_path output names. Billed: one Lambda run and one email per share day, one CloudWatch alarm per month and one standard SSM parameter. The share page at /_share/ is public and holds no data; it appears at the next scripts/deploy.sh web, and the status page's activity card leaves the notifier out from the next scripts/deploy.sh gramps."
+  type = object({
+    enabled          = optional(bool, false)
+    timezone         = optional(string, "UTC")
+    hour             = optional(number, 8)
+    include_deceased = optional(bool, false)
+    event_types      = optional(list(string), ["Birth"])
+    share_post = optional(object({
+      recipients = list(string)
+      roots      = list(string)
+      days       = optional(list(string), ["SUN"])
+    }))
+  })
+  default = {}
+  validation {
+    condition     = var.notifications.hour == floor(var.notifications.hour) && var.notifications.hour >= 0 && var.notifications.hour <= 23
+    error_message = "notifications.hour must be a whole number from 0 to 23, because it is the hour field of the schedule."
+  }
+  validation {
+    condition = (
+      length(var.notifications.event_types) > 0 &&
+      length(var.notifications.event_types) == length(distinct(var.notifications.event_types)) &&
+      alltrue([for t in var.notifications.event_types : contains(["Birth", "Marriage", "Death"], t)])
+    )
+    error_message = "notifications.event_types must list Birth, Marriage or Death, each once, because the post has a section for each of these and no other."
+  }
+  validation {
+    condition     = var.notifications.include_deceased || !contains(var.notifications.event_types, "Death")
+    error_message = "notifications.event_types can hold Death only with include_deceased, because the remembrance section lists only the dead."
+  }
+  validation {
+    condition     = var.notifications.share_post == null || var.notifications.enabled
+    error_message = "notifications.share_post requires notifications.enabled, because nothing sends the post while notifications are off."
+  }
+  validation {
+    condition = var.notifications.share_post == null || (
+      length(var.notifications.share_post.days) > 0 &&
+      length(var.notifications.share_post.days) == length(distinct(var.notifications.share_post.days)) &&
+      alltrue([for d in var.notifications.share_post.days : contains(["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"], d)])
+    )
+    error_message = "notifications.share_post.days must list MON to SUN names, each once, because they are the weekday field of the schedule."
+  }
+  validation {
+    condition = var.notifications.share_post == null || (
+      length(var.notifications.share_post.recipients) > 0 &&
+      alltrue([for r in var.notifications.share_post.recipients : can(regex("^[^@[:space:],]+@[^@[:space:],]+\\.[^@[:space:],]+$", r))])
+    )
+    error_message = "notifications.share_post.recipients must list at least one email address, because the post is sent to them and to no one else."
+  }
+  validation {
+    condition = var.notifications.share_post == null || (
+      length(var.notifications.share_post.roots) > 0 &&
+      alltrue([for r in var.notifications.share_post.roots : can(regex("^[^[:space:],]+$", r))])
+    )
+    error_message = "notifications.share_post.roots must list at least one Gramps ID without whitespace or commas, because they reach the function as one comma-separated list."
+  }
+}
+
 variable "frontend" {
   description = "Gramps Web browser config, window.grampsjsConfig (object). Empty strings keep the upstream default and omit the key. The map style fields are MapLibre style URLs for the light map, dark map and OpenHistoricalMap overlay."
   type = object({

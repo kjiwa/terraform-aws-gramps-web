@@ -163,10 +163,30 @@ resource "aws_cloudfront_distribution" "primary" {
     }
   }
 
+  dynamic "ordered_cache_behavior" {
+    for_each = aws_cloudfront_function.share_index
+    content {
+      path_pattern           = "/_share*"
+      target_origin_id       = "errors-s3"
+      viewer_protocol_policy = "redirect-to-https"
+      allowed_methods        = ["GET", "HEAD"]
+      cached_methods         = ["GET", "HEAD"]
+      compress               = true
+
+      cache_policy_id            = "658327ea-f89d-4fab-a63d-7e88639e58f6" # CachingOptimized
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
+      function_association {
+        event_type   = "viewer-request"
+        function_arn = ordered_cache_behavior.value.arn
+      }
+    }
+  }
+
   # Caller-supplied behaviors (var.additional_cache_behaviors). Placed before
   # the status behaviors; CloudFront matches in list order, so a caller's
-  # pattern must not overlap /_errors/*, /_privacy*, /_status*, or the
-  # static-asset patterns below.
+  # pattern must not overlap /_errors/*, /_privacy*, /_share*, /_status*, or
+  # the static-asset patterns below.
   dynamic "ordered_cache_behavior" {
     for_each = var.additional_cache_behaviors
     content {

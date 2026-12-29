@@ -20,6 +20,7 @@ locals {
     PRIVACY_CONTACT_EMAIL = var.privacy_contact
     OIDC_PROVIDERS        = join(",", var.oidc_providers)
     USER_ACTIVITY         = tostring(var.user_activity)
+    SHARE_PAGE            = var.share_page ? "1" : ""
     ERRORS_BUCKET_NAME    = var.errors_bucket_name
     DISTRIBUTION_ID       = var.distribution_id
   }
