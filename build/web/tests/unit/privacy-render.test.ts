@@ -1,0 +1,90 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parseProviders, renderPrivacyPage, type PrivacyFacts } from '../../src/privacy/render.ts';
+
+const SHELL = readFileSync(resolve(process.cwd(), 'pages/privacy/shell.html'), 'utf-8');
+
+const FACTS: PrivacyFacts = {
+  title: 'Example Family',
+  domain: 'example.org',
+  contact: 'privacy@example.org',
+  providers: ['google', 'microsoft'],
+  userActivity: true,
+};
+
+function render(overrides: Partial<PrivacyFacts> = {}): Document {
+  const html = renderPrivacyPage(SHELL, { ...FACTS, ...overrides });
+  expect(html).not.toContain('__GW_');
+  return new DOMParser().parseFromString(html, 'text/html');
+}
+
+const text = (doc: Document) => doc.querySelector('article')?.textContent ?? '';
+
+describe('renderPrivacyPage', () => {
+  it('names both providers', () => {
+    const body = text(render());
+    expect(body).toContain('or with your Google or Microsoft account.');
+    expect(body).toContain('The identifier Google or Microsoft uses');
+    expect(body).toContain('does not keep your profile picture');
+  });
+
+  it.each([
+    ['google', 'Google', 'Microsoft'],
+    ['microsoft', 'Microsoft', 'Google'],
+  ] as const)('names only %s when it is the one provider', (provider, named, other) => {
+    const body = text(render({ providers: [provider] }));
+    expect(body).toContain(`or with your ${named} account.`);
+    expect(body).not.toContain(other);
+  });
+
+  it('says password only with no provider', () => {
+    const body = text(render({ providers: [] }));
+    expect(body).toContain('You can sign in with a password.');
+    expect(body).toContain('along with the name and email address stored with it.');
+    expect(body).not.toMatch(/Google|Microsoft|profile picture/);
+  });
+
+  it('mentions activity records when activity is on', () => {
+    const body = text(render());
+    expect(body).toContain('when you last used the site, for 365 days.');
+    expect(body).toContain('Owners can see your name, your email address and when you last used');
+    expect(body).toContain('Sign-in records carry an account number');
+  });
+
+  it('claims no activity records when activity is off', () => {
+    const body = text(render({ userActivity: false }));
+    expect(body).not.toMatch(/last used|Sign-in records|365/);
+    expect(body).toContain('Owners can see your name and your email address.');
+  });
+
+  it('dates the page and names the site', () => {
+    expect(render().querySelector('.updated')?.textContent).toBe(
+      'Example Family, example.org. Last updated 28 December 2026.',
+    );
+  });
+
+  it('links every occurrence of the contact address', () => {
+    const links = render().querySelectorAll('a[href="mailto:privacy@example.org"]');
+    expect(links).toHaveLength(2);
+  });
+
+  it('escapes a title and keeps a dollar sign literal', () => {
+    const title = `<img src=x> $& "Family"`;
+    const doc = render({ title });
+    expect(doc.querySelector('img')).toBeNull();
+    expect(doc.querySelector('header .title')?.textContent).toBe(title);
+  });
+});
+
+describe('parseProviders', () => {
+  it('reads none, one and both in a fixed order', () => {
+    expect(parseProviders('')).toEqual([]);
+    expect(parseProviders('microsoft')).toEqual(['microsoft']);
+    expect(parseProviders('microsoft, google')).toEqual(['google', 'microsoft']);
+  });
+
+  it('rejects a provider the text cannot name', () => {
+    expect(() => parseProviders('google,github')).toThrow('github');
+  });
+});

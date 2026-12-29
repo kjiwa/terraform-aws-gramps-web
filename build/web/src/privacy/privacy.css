@@ -1,0 +1,66 @@
+@import '../shared/base.css';
+
+main {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-5) var(--space-4);
+}
+article {
+  width: 100%;
+  max-width: 40rem;
+  background: var(--card);
+  border: 1px solid var(--cardbd);
+  border-radius: var(--radius);
+  padding: var(--space-5) var(--space-4);
+  font-size: var(--text-m);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+h1 {
+  font-size: var(--text-xl);
+  font-weight: 500;
+  line-height: 1.3;
+  margin: 0 0 var(--space-2);
+}
+h2 {
+  font-size: var(--text-l);
+  font-weight: 500;
+  line-height: 1.4;
+  margin: var(--space-5) 0 var(--space-2);
+}
+p,
+ul {
+  margin: 0 0 var(--space-3);
+}
+ul {
+  padding-left: var(--space-5);
+}
+li + li {
+  margin-top: var(--space-1);
+}
+.updated {
+  color: var(--sub);
+  font-size: var(--text-s);
+}
+article a {
+  color: var(--link);
+}
+article > :last-child {
+  margin-bottom: 0;
+}
+footer {
+  padding: 0 var(--space-4) var(--space-2);
+}
+footer .home {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+@media (min-width: 40rem) {
+  article {
+    padding: var(--space-6);
+  }
+}
