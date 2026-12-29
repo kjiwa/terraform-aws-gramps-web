@@ -1,9 +1,7 @@
 /**
  * Text of the privacy policy. Consumed only at build time by
- * vite.config.privacy.ts; never shipped to the browser. UPDATED is the date the
- * page shows, so it moves with any change to the text.
+ * vite.config.privacy.ts; never shipped to the browser.
  */
-export const UPDATED = '2026-12-28';
 
 const PROVIDER_NAMES = { google: 'Google', microsoft: 'Microsoft' };
 
@@ -75,7 +73,7 @@ function used(userActivity: boolean): Section {
     blocks: [
       [
         'To recognise you and sign you in.',
-        `To let an owner of the site approve a new account. Owners can see ${visible}.`,
+        `To let an owner of the site approve a new account. The people who run the site can see ${visible}.`,
         'To send you email about your account, such as a password reset.',
       ],
       'There is no advertising and no tracking by other companies.',

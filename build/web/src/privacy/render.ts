@@ -1,9 +1,11 @@
 import { HEADER } from '../shared/chrome.ts';
 import { escapeHtml } from '../shared/html.ts';
-import { PROVIDERS, UPDATED, policy, type PolicyFacts, type Provider } from './copy.ts';
+import { PROVIDERS, policy, type PolicyFacts, type Provider } from './copy.ts';
 
 export interface PrivacyFacts extends PolicyFacts {
   domain: string;
+  /** The day the page was built, YYYY-MM-DD: its text follows the deployment's config. */
+  updated: string;
 }
 
 /** The providers named in a comma-separated list, in a fixed order. */
@@ -17,12 +19,13 @@ export function parseProviders(list: string): Provider[] {
   return PROVIDERS.filter((provider) => names.includes(provider));
 }
 
-function byline({ title, domain }: PrivacyFacts): string {
+function byline({ title, domain, updated }: PrivacyFacts): string {
   const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(
-    new Date(UPDATED),
+    new Date(updated),
   );
-  const site = [title, domain].filter(Boolean).map(escapeHtml).join(', ');
-  return `${site}. Last updated <time datetime="${UPDATED}">${date}</time>.`;
+  // An unset site title falls back to the domain, so the two can be the same.
+  const site = [...new Set([title, domain])].filter(Boolean).map(escapeHtml).join(', ');
+  return `${site}. Last updated <time datetime="${escapeHtml(updated)}">${date}</time>.`;
 }
 
 /** Escaped text with every occurrence of the contact address turned into a mailto link. */

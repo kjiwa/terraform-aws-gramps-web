@@ -8,6 +8,7 @@ const SHELL = readFileSync(resolve(process.cwd(), 'pages/privacy/shell.html'), '
 const FACTS: PrivacyFacts = {
   title: 'Example Family',
   domain: 'example.org',
+  updated: '2026-12-28',
   contact: 'privacy@example.org',
   providers: ['google', 'microsoft'],
   userActivity: true,
@@ -48,19 +49,27 @@ describe('renderPrivacyPage', () => {
   it('mentions activity records when activity is on', () => {
     const body = text(render());
     expect(body).toContain('when you last used the site, for 365 days.');
-    expect(body).toContain('Owners can see your name, your email address and when you last used');
+    expect(body).toContain(
+      'The people who run the site can see your name, your email address and when you last used',
+    );
     expect(body).toContain('Sign-in records carry an account number');
   });
 
   it('claims no activity records when activity is off', () => {
     const body = text(render({ userActivity: false }));
     expect(body).not.toMatch(/last used|Sign-in records|365/);
-    expect(body).toContain('Owners can see your name and your email address.');
+    expect(body).toContain('The people who run the site can see your name and your email address.');
   });
 
   it('dates the page and names the site', () => {
     expect(render().querySelector('.updated')?.textContent).toBe(
       'Example Family, example.org. Last updated 28 December 2026.',
+    );
+  });
+
+  it('names the site once when the title is the domain', () => {
+    expect(render({ title: 'example.org' }).querySelector('.updated')?.textContent).toBe(
+      'example.org. Last updated 28 December 2026.',
     );
   });
 

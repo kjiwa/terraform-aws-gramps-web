@@ -25,6 +25,7 @@ const html = renderPrivacyPage(shell, {
   contact,
   providers: parseProviders(process.env.OIDC_PROVIDERS ?? ''),
   userActivity: process.env.USER_ACTIVITY === 'true',
+  updated: new Date().toISOString().slice(0, 10),
 });
 
 if (html.includes('__GW_')) {
