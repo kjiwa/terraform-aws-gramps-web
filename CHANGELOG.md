@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.18.0] - 2026-12-28
+
+### Added
+
+- `privacy_contact_forward` (on by default): SES receives mail for a `privacy_contact_email` at `primary_domain` and [forwards it to `alert_email`](README.md#sign-in-providers), so the address the privacy page prints needs no mailbox. A failed forward is reported to the alert topic.
+
+### Upgrade
+
+- Move the module ref to `v1.18.0` and `source_branch` to `release-1.18`. `terraform init`, then apply; no deploy is needed. The plan updates the pipeline's source branch and the build projects. With `privacy_contact_email` at `primary_domain` it also adds an MX record at `primary_domain`, an SES receipt rule set that becomes the Region's active one, a mail bucket and the forwarding function, and it is refused while `alert_email` is at `primary_domain` too. Set `privacy_contact_forward = false` where the domain has a mail service. It changes no launch template or Auto Scaling group, so it starts no instance refresh.
+
 ## [1.17.0] - 2026-12-28
 
 ### Added

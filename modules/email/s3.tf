@@ -1,8 +1,10 @@
-# Received mail, held until the forwarder reads it.
+# Received mail, held until the forwarder reads it. force_destroy because
+# held mail would otherwise block turning forwarding off.
 resource "aws_s3_bucket" "mail" {
   count = local.forward_count
 
-  bucket = "gramps-web-mail-${local.account_id}"
+  bucket        = "gramps-web-mail-${local.account_id}"
+  force_destroy = true
 
   tags = {
     Name = "gramps-web-mail"
