@@ -12,7 +12,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Changed
 
-- The [Activity card](docs/status-page.md#activity-card) leaves the weekly post's own sign-ins out, and its sign-in captions say so with `notifications` on.
+- With `notifications` on, the [Activity card](docs/status-page.md#activity-card) leaves the weekly post's accepted sign-ins out of its sign-in count, and that row's caption says so; a refused one still counts as failed.
 - The function that serves the privacy page's index now serves any `/_<name>` page, and `additional_cache_behaviors` must not overlap `/_share*`.
 
 ### Upgrade

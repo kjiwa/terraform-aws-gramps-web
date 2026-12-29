@@ -204,7 +204,7 @@ variable "oidc_providers" {
 }
 
 variable "notifier" {
-  description = "Whether the site's weekly post signs in, said on the Activity card's sign-in rows."
+  description = "Whether the site's weekly post signs in, so the Activity card leaves its accepted sign-ins out of the count and says so."
   type        = bool
   default     = false
 }
