@@ -1,5 +1,7 @@
 import datetime
 import json
+import random
+import time
 import urllib.parse
 from unittest import mock
 
@@ -121,6 +123,78 @@ def test_scope_leaves_out_private_people_but_passes_through_them(build):
     build.people["i4"]["primary_name"]["private"] = True
     build.family("f1", father="i2", children=["i1", "i3", "i4"])
     assert ids(tree.scope(build.tree(), ["I1"])) == ["I1", "I3"]
+
+
+def by_definition(loaded, roots):
+    """Everyone whose own ancestors include one of a root's, and their partners."""
+
+    def ancestors(handle):
+        found, pending = set(), [handle]
+        while pending:
+            current = pending.pop()
+            if current in found or current not in loaded.people:
+                continue
+            found.add(current)
+            for family_handle in loaded.people[current]["parent_family_list"]:
+                family = loaded.families.get(family_handle)
+                if family and tree.parents(family):
+                    pending += tree.parents(family)
+                elif family:
+                    found.add(family_handle)
+        return found
+
+    shared = set().union(*(ancestors(root) for root in roots))
+    blood = {handle for handle in loaded.people if ancestors(handle) & shared}
+    return blood | {
+        partner
+        for family in loaded.families.values()
+        if blood.intersection(tree.parents(family))
+        for partner in tree.parents(family)
+        if partner in loaded.people
+    }
+
+
+def random_family_tree(build, seed):
+    """Families with no, one or two parents, and handles that lead nowhere."""
+    chance = random.Random(seed)
+    handles = [f"i{n}" for n in range(300)]
+    for handle in handles:
+        build.person(handle, handle)
+    for number in range(160):
+        father, mother = (
+            chance.choice([*chance.sample(handles, 3), "", "", "gone"])
+            for _ in range(2)
+        )
+        children = chance.sample(handles, chance.choice([0, 1, 1, 2, 3]))
+        build.family(f"f{number}", father, mother, children)
+    for handle in chance.sample(handles, 20):
+        build.people[handle]["parent_family_list"].append("nowhere")
+    return chance.sample(handles, chance.choice([1, 2, 3]))
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_related_matches_its_definition(build, seed):
+    roots = random_family_tree(build, seed)
+    loaded = build.tree()
+    gramps_ids = [root.upper() for root in roots]
+    assert tree.related(loaded, gramps_ids) == by_definition(loaded, roots)
+
+
+def test_related_stays_fast_on_a_large_tree(build):
+    # A line of 5,000 generations, each parent with three more children.
+    for generation in range(5000):
+        line = f"i{generation}"
+        fan = [f"i{generation}x{n}" for n in range(3)]
+        for handle in (line, *fan):
+            build.person(handle, handle)
+        if generation:
+            build.family(
+                f"f{generation}", father=f"i{generation - 1}", children=[line, *fan]
+            )
+    loaded = build.tree()
+    started = time.monotonic()
+    assert len(tree.related(loaded, ["I4999"])) == len(loaded.people) - 3
+    assert time.monotonic() - started < 5
 
 
 @pytest.mark.parametrize("hidden", ["event", "reference"])

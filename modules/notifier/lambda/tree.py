@@ -119,6 +119,30 @@ def _ancestors(tree, handle):
     return found
 
 
+def _children(tree):
+    """Each parent's children, and those of each family naming no parent."""
+    children = collections.defaultdict(list)
+    for handle, person in tree.people.items():
+        for family_handle in person["parent_family_list"]:
+            family = tree.families.get(family_handle)
+            if family:
+                for above in parents(family) or [family_handle]:
+                    children[above].append(handle)
+    return children
+
+
+def _descendants(tree, ancestors):
+    """Everyone descending from one of the ancestors, the people among them included."""
+    children = _children(tree)
+    found, pending = set(), list(ancestors)
+    while pending:
+        current = pending.pop()
+        if current not in found:
+            found.add(current)
+            pending += children.get(current, ())
+    return {handle for handle in found if handle in tree.people}
+
+
 def _root_handle(tree, gramps_id):
     for handle, person in tree.people.items():
         if person["gramps_id"] == gramps_id:
@@ -131,7 +155,7 @@ def related(tree, roots):
     shared = set()
     for gramps_id in roots:
         shared |= _ancestors(tree, _root_handle(tree, gramps_id))
-    blood = {handle for handle in tree.people if _ancestors(tree, handle) & shared}
+    blood = _descendants(tree, shared)
     partners = {
         partner
         for family in tree.families.values()
