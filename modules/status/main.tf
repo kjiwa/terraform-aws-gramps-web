@@ -3,7 +3,7 @@
 # facts) and config.js.tpl. The root attaches the origins and behaviors
 # outputs to the primary distribution in modules/edge.
 module "core" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=63c2d0b5c6adb2a27e23e8b7016b6b4804f00ea6" # v0.19.0
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/status?ref=8dd76f818ae08c65f6517f75071df908e918f4ca" # v0.19.1
 
   name_prefix      = "gramps-web"
   path_prefix      = "/_status"
@@ -61,6 +61,7 @@ module "core" {
     MIN_ROLE                = var.min_role
     GRAMPS_WEB_VERSION      = var.gramps_web_version
     USER_ACTIVITY_LOG_GROUP = local.user_activity_log_group_env
+    OIDC_PROVIDERS          = local.oidc_providers_env
   }
 
   config_js = templatefile("${path.module}/config.js.tpl", { disabled = var.disabled_panels })
@@ -84,4 +85,5 @@ data "aws_iam_policy_document" "user_activity" {
 locals {
   plugin_policy_json          = one(data.aws_iam_policy_document.user_activity[*].json)
   user_activity_log_group_env = var.user_activity_log_group == null ? "" : var.user_activity_log_group
+  oidc_providers_env          = join(",", var.oidc_providers)
 }

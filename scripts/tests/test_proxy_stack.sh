@@ -6,7 +6,8 @@
 # for real, and the proxy answers on 443 and on the loopback listener ten
 # seconds later. Then the maps change (enforce mode, a new secret, an extra),
 # the proxy is recreated, and the same holds. The activity switch is rendered by
-# the same hook and takes effect on the running proxy. Only the host ports, the
+# the same hook and takes effect on the running proxy. A provider secret written
+# by the same hook reaches the app's environment unchanged. Only the host ports, the
 # TLS and activity log directories and the app image (a stand-in that answers on
 # 5000) are substituted, and validate_service.sh runs for real against the stack in each
 # phase (its image prune is shimmed away). nginx.conf alone cannot catch what this does: a map key too
@@ -35,6 +36,9 @@ SECRET_A="$(random_alnum 48)"
 SECRET_B="$(random_alnum 48)"
 EXTRA="$(random_alnum 64)"
 readonly SECRET_A SECRET_B EXTRA
+# Every character Compose would rewrite in an unquoted env_file value.
+# shellcheck disable=SC2016 # the expressions are the test data
+readonly OIDC_SECRET='p$q${HOME} #r"s'
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/gramps-test.XXXXXX")"
 cleanup() {
@@ -60,6 +64,21 @@ SSM_FRONTEND_CONFIG_PARAM=/gramps-web/prod/frontend-config
 ssm_optional() { echo '$1'; }
 $_render_activity_fn
 render_user_activity"
+}
+
+# render_oidc_secret: after_install.sh's write_oidc_secrets for one provider,
+# with SSM stubbed to return OIDC_SECRET.
+render_oidc_secret() {
+  _render_oidc_secret_fn="$(awk '/^write_oidc_secrets\(\) \{/ { p = 1 } p { print } p && /^}/ { exit }' "$BUNDLE/scripts/after_install.sh")"
+  printf 'GRAMPSWEB_OIDC_GOOGLE_CLIENT_ID="id"\n' >"$WORK/app.env"
+  STUB_SECRET="$OIDC_SECRET" sh -c "set -eu
+log() { :; }
+COMPOSE_DIR='$WORK'
+SSM_FRONTEND_CONFIG_PARAM=/gramps-web/prod/frontend-config
+OIDC_SECRET_PLACEHOLDER=unset
+ssm_value() { printf '%s' \"\$STUB_SECRET\"; }
+$_render_oidc_secret_fn
+write_oidc_secrets"
 }
 
 # activity_lines: the logged token requests.
@@ -214,12 +233,15 @@ main() {
   # 1. First start, log mode.
   render log "$SECRET_A" ""
   render_activity off
+  render_oidc_secret
   start_stack
   stays_up "log mode, first start"
   assert_eq "log mode: 443 serves without the header" "200" "$(status "https://127.0.0.1:$PORT_TLS/")"
   assert_eq "log mode: 443 serves with the secret" "200" "$(status -H "X-Origin-Verify: $SECRET_A" "https://127.0.0.1:$PORT_TLS/")"
   assert_eq "log mode: the loopback listener serves" "200" "$(status "http://127.0.0.1:$PORT_LOOP/")"
   assert_eq "log mode: validate_service.sh passes" "ok" "$(validate)"
+  assert_eq "a provider secret reaches the app unchanged" "$OIDC_SECRET" \
+    "$(compose exec -T grampsweb printenv GRAMPSWEB_OIDC_GOOGLE_CLIENT_SECRET 2>/dev/null || true)"
   token_refresh "$SECRET_A"
   assert_eq "activity switch off: nothing is logged" "0" "$(activity_lines)"
 

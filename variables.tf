@@ -292,7 +292,7 @@ variable "gramps" {
 }
 
 variable "status" {
-  description = "Operational status page at /_status (object); off unless enabled. min_role is the lowest Gramps Web role that may view it (nobody locks it). host_metrics adds disk and memory panels and a disk alarm, billed per custom metric and alarm per month. volume_metrics adds exact byte metrics, needs host_metrics and a base-AMI rebuild. cost adds a Cost Explorer panel at 0.01 USD per call on a Lambda cold start. public_reliability serves redacted uptime history at /_status/public and cannot combine with min_role nobody. user_activity adds a card of each user's last activity and sign-in counts, from proxy token requests kept 365 days in CloudWatch and billed per GB stored and scanned; it needs min_role owner or admin, takes effect at the next deploy and needs an AMI built at or after this release. The status Lambda reserves 10 concurrent executions and Lambda keeps 100 unreserved, so the account's Lambda concurrency quota must be at least 110; new accounts often start at 10, so request an increase first."
+  description = "Operational status page at /_status (object); off unless enabled. min_role is the lowest Gramps Web role that may view it (nobody locks it). host_metrics adds disk and memory panels and a disk alarm, billed per custom metric and alarm per month. volume_metrics adds exact byte metrics, needs host_metrics and a base-AMI rebuild. cost adds a Cost Explorer panel at 0.01 USD per call on a Lambda cold start. public_reliability serves redacted uptime history at /_status/public and cannot combine with min_role nobody. user_activity adds a card of each user's last activity and sign-in counts, from proxy token requests and provider sign-ins kept 365 days in CloudWatch and billed per GB stored and scanned; it needs min_role owner or admin, takes effect at the next deploy and needs an AMI built at or after this release. The status Lambda reserves 10 concurrent executions and Lambda keeps 100 unreserved, so the account's Lambda concurrency quota must be at least 110; new accounts often start at 10, so request an increase first."
   type = object({
     enabled            = optional(bool, false)
     min_role           = optional(string, "owner")
@@ -322,6 +322,22 @@ variable "status" {
   validation {
     condition     = !var.status.user_activity || contains(["owner", "admin"], var.status.min_role)
     error_message = "status.user_activity requires status.min_role owner or admin, because the card lists every user and is cached across viewers."
+  }
+}
+
+variable "oidc" {
+  description = "Sign-in with Google and Microsoft (object); each provider is off unless its client_id is set. No AWS cost, and password sign-in stays on. Each set provider's client secret must be put into its SSM parameter (/gramps-web/<env>/oidc-<provider>-client-secret) before the next deploy, which fails while it holds the placeholder. An identity not linked to an existing account creates a disabled account that an owner approves."
+  type = object({
+    google    = optional(object({ client_id = string }))
+    microsoft = optional(object({ client_id = string }))
+  })
+  default = {}
+  validation {
+    condition = alltrue([
+      for provider in [var.oidc.google, var.oidc.microsoft] :
+      provider == null || can(regex("^[^[:space:]]+$", provider.client_id))
+    ])
+    error_message = "A set oidc provider needs a client_id that is not empty and holds no whitespace, because it lands on one line of a plain SSM parameter."
   }
 }
 
@@ -389,7 +405,7 @@ variable "api" {
       !startswith(k, "LLM_") &&
       !startswith(k, "OIDC_")
     ])
-    error_message = "api.extra cannot set a key this module derives: TREE, TREE_ID, REGISTRATION_DISABLED, DISABLE_TELEMETRY, PILLOW_MAX_IMAGE_PIXELS, MAX_THUMBNAIL_FILE_BYTES, LOG_LEVEL, RATE_LIMIT_MEDIA_ARCHIVE and CORS_ORIGINS have api fields; SECRET_KEY, USER_DB_URI, MEDIA_BASE_DIR, STATIC_PATH, BASE_URL, SEARCH_INDEX_DB_URI, RATELIMIT_STORAGE_URI, BACKUP_DIR are fixed; DEFAULT_FROM_EMAIL and EMAIL_* come from SES; CELERY_CONFIG* is queue wiring; LLM_* is the llm variable; OIDC_* is reserved."
+    error_message = "api.extra cannot set a key this module derives: TREE, TREE_ID, REGISTRATION_DISABLED, DISABLE_TELEMETRY, PILLOW_MAX_IMAGE_PIXELS, MAX_THUMBNAIL_FILE_BYTES, LOG_LEVEL, RATE_LIMIT_MEDIA_ARCHIVE and CORS_ORIGINS have api fields; SECRET_KEY, USER_DB_URI, MEDIA_BASE_DIR, STATIC_PATH, BASE_URL, SEARCH_INDEX_DB_URI, RATELIMIT_STORAGE_URI, BACKUP_DIR are fixed; DEFAULT_FROM_EMAIL and EMAIL_* come from SES; CELERY_CONFIG* is queue wiring; LLM_* is the llm variable; OIDC_* is the oidc variable."
   }
 
   validation {

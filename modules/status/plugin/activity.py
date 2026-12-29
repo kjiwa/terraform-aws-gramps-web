@@ -1,5 +1,5 @@
 """The status page's Activity card: who used the site, from the proxy's log of
-token requests and the site's own user list.
+token requests and provider sign-ins, and the site's own user list.
 """
 
 import collections
@@ -20,6 +20,26 @@ POLL_S = 0.25
 WAIT_S = 8
 USERS_TIMEOUT_S = 4
 
+TOKEN_PATH = "/api/token/"
+CALLBACK_PATH = "/api/oidc/callback/"
+PASSWORD = "password"
+PROVIDER_NAMES = {"google": "Google", "microsoft": "Microsoft"}
+# (accepted, label, caption with password alone, caption lead-in over methods)
+SIGN_IN_ROWS = (
+    (
+        True,
+        "Sign-ins",
+        "Password sign-ins the site accepted.",
+        "Accepted by the site",
+    ),
+    (
+        False,
+        "Failed sign-ins",
+        "Password sign-ins the site refused.",
+        "Refused or failed",
+    ),
+)
+
 # The proxy's log line (build/app/bundle/nginx.conf).
 PARSE_LINE = 'parse @message "* * * user=* client=*" as at, uri, status, user, client'
 # The subject is read unverified, so only an accepted token counts.
@@ -29,7 +49,9 @@ LAST_ACTIVE_QUERY = (
     " | stats max(@timestamp) as last by user"
 )
 SIGN_IN_QUERY = (
-    f'{PARSE_LINE} | filter uri = "/api/token/" | stats count(*) as n by status'
+    f"{PARSE_LINE}"
+    f' | filter uri = "{TOKEN_PATH}" or uri like "{CALLBACK_PATH}"'
+    " | stats count(*) as n by uri, status"
 )
 
 ACTIVE_CAPTION = (
@@ -54,7 +76,7 @@ def logs_client():
     return _logs
 
 
-def collect(log_group, token, site_url, role_names, now):
+def collect(log_group, token, site_url, role_names, now, providers=()):
     """The card's Facts dict; a failed query raises, a failed user list does not."""
     last_active, sign_ins = read_log(log_group, now)
     users = fetch_users(token, site_url)
@@ -65,13 +87,15 @@ def collect(log_group, token, site_url, role_names, now):
     )
     return {
         "title": "Activity",
-        "rows": window_rows(last_active, now) + sign_in_rows(sign_ins) + active,
+        "rows": window_rows(last_active, now)
+        + sign_in_rows(sign_ins, providers)
+        + active,
         "groups": inactive_groups(inactive),
     }
 
 
 def read_log(log_group, now):
-    """({user: last active}, {status: sign-in count}) from two concurrent queries."""
+    """({user: last active}, sign-in counts) from two concurrent queries."""
     logs = logs_client()
     deadline = time.monotonic() + WAIT_S
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
@@ -122,7 +146,22 @@ def parse_last_active(rows):
 
 
 def parse_sign_ins(rows):
-    return {row["status"]: int(row["n"]) for row in rows}
+    """Counter of (method, accepted)."""
+    counts = collections.Counter()
+    for row in rows:
+        outcome = sign_in_outcome(row["uri"], row["status"])
+        if outcome:
+            counts[outcome] += int(row["n"])
+    return counts
+
+
+def sign_in_outcome(uri, status):
+    """(method, accepted) for a log line, or None for one that is neither."""
+    if uri != TOKEN_PATH:
+        return uri.removeprefix(CALLBACK_PATH), status == "302"
+    if status in ("200", "403"):
+        return PASSWORD, status == "200"
+    return None
 
 
 def fetch_users(token, site_url):
@@ -166,19 +205,42 @@ def window_rows(last_active, now):
     return rows
 
 
-def sign_in_rows(sign_ins):
-    return [
-        {
-            "label": f"Sign-ins in {SIGN_IN_DAYS} days",
-            "value": sign_ins.get("200", 0),
-            "caption": "Password sign-ins the site accepted.",
-        },
-        {
-            "label": f"Failed sign-ins in {SIGN_IN_DAYS} days",
-            "value": sign_ins.get("403", 0),
-            "caption": "Password sign-ins the site refused.",
-        },
-    ]
+def sign_in_rows(counts, providers):
+    """Accepted and failed totals; with providers, each caption splits its total."""
+    methods = sign_in_methods(counts, providers)
+    rows = []
+    for accepted, label, password_only, lead_in in SIGN_IN_ROWS:
+        by_method = {method: counts[method, accepted] for method in methods}
+        caption = password_only
+        if methods != [PASSWORD]:
+            caption = f"{lead_in}: {method_split(by_method)}."
+        rows.append(
+            {
+                "label": f"{label} in {SIGN_IN_DAYS} days",
+                "value": sum(by_method.values()),
+                "caption": caption,
+            }
+        )
+    return rows
+
+
+def sign_in_methods(counts, providers):
+    """Password, the configured providers, then any other with a sign-in.
+
+    Anyone can request an unconfigured provider's callback, so its failures
+    alone do not list it.
+    """
+    signed_in = {method for (method, accepted), n in counts.items() if accepted and n}
+    return [PASSWORD, *providers, *sorted(signed_in - {PASSWORD, *providers})]
+
+
+def method_split(by_method):
+    return ", ".join(
+        f"{n:,} by password"
+        if method == PASSWORD
+        else f"{n:,} with {PROVIDER_NAMES.get(method, method)}"
+        for method, n in by_method.items()
+    )
 
 
 def user_rows(users, last_active, role_names):

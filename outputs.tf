@@ -68,6 +68,11 @@ output "status_url" {
   value       = var.status.enabled ? "https://${var.primary_domain}/_status" : null
 }
 
+output "oidc_callback_urls" {
+  description = "Redirect URI to register with each sign-in provider (var.oidc), listed for every provider because a client is made before its ID exists."
+  value       = { for name in ["google", "microsoft"] : name => "https://${var.primary_domain}/api/oidc/callback/${name}" }
+}
+
 output "ami_build_project" {
   description = "AMI CodeBuild project name. Trigger with: aws codebuild start-build --project-name <this>."
   value       = module.ami_build.project_name

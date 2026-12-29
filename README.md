@@ -168,6 +168,39 @@ aws ssm get-parameter --name /gramps-web/<env>/origin-secret --with-decryption -
 
 Setting `origin_secret` back to null generates a new value and rotates once more, so keep the override until the next rotation.
 
+## Sign-in providers
+
+`oidc` adds Google, Microsoft or both beside password sign-in. Each is on when its `client_id` is set, at no AWS cost:
+
+```hcl
+oidc = {
+  google    = { client_id = "<client-id>" }
+  microsoft = { client_id = "<client-id>" }
+}
+```
+
+**Make the client.** Register the provider's redirect URI from the `oidc_callback_urls` output (`https://<primary_domain>/api/oidc/callback/<provider>`). A Microsoft app registration must admit both work or school and personal accounts, because upstream signs Microsoft users in through `login.microsoftonline.com/common/v2.0`.
+
+**Turn it on.**
+
+1. Set `oidc` and apply. This creates `/gramps-web/<env>/oidc-<provider>-client-secret` for each set provider, holding a placeholder.
+2. Put the client secret there:
+
+   ```sh
+   aws ssm put-parameter --overwrite --type SecureString \
+     --name /gramps-web/<env>/oidc-<provider>-client-secret --value '<secret>'
+   ```
+
+3. Deploy (`scripts/deploy.sh --root <root> gramps`).
+
+A deploy fails while an enabled provider's parameter holds the placeholder, so an instance launched between steps 1 and 2 fails its deploy. A secret holding a single quote or a newline is refused.
+
+**Accounts.** A provider identity matches only an account it has been linked to, never by email. An existing user links a provider from their account settings. An identity linked to no account creates a disabled account named `<provider>_<email or username>`, which an owner must approve; the owners are emailed.
+
+**Rotate.** Overwrite the parameter with the new secret, then deploy. Terraform never reverts it.
+
+**Turn a provider off.** Remove it from `oidc` and apply, which deletes its secret parameter, then deploy.
+
 ## Sleeping the site
 
 `active = false` stops the instance and the canary alarms and keeps all data. Public IPv4, KMS keys, the Route 53 zone, ECR, EBS, and the origin certificate keep billing; the `active` input in the [module reference](#module-reference) gives the amount. Setting it back to `true` and applying wakes the site in about five minutes.
@@ -178,9 +211,9 @@ CodePipeline and CodeBuild pull `build/` and `scripts/` from `repo_url` on `sour
 
 ```hcl
 module "gramps_web" {
-  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.15.2"
+  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.16.0"
   repo_url      = "https://github.com/<you>/terraform-aws-gramps-web"
-  source_branch = "release-1.15"
+  source_branch = "release-1.16"
   # ...
 }
 ```
@@ -218,7 +251,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
    terraform init
    terraform apply -target=module.gramps_web.aws_codeconnections_connection.github \
      -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.15
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.16
    ```
 
 4. Approve it: in the console, open Developer Tools, Settings, Connections, update the pending `gramps-web` connection, and install the GitHub app on your fork.
@@ -227,7 +260,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
 
    ```sh
    terraform apply -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.15
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.16
    ```
 
    The first apply in a new account can fail while the Auto Scaling group launches its first instance ("Authentication Failure"); re-running the apply succeeded in testing. The status page at `/_status` is off by default: set `status = { enabled = true }` on the module (`min_role` picks who may view it) after raising the account's Lambda concurrency quota (see the `status` input).
@@ -331,13 +364,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | llm | AI chat assistant on Bedrock (object); off unless enabled, and billed per token when on. model\_id is the Bedrock model or inference-profile ID without the bedrock: prefix; region is the invocation region (empty for the module's region). max\_requests, max\_tokens and max\_context\_length bound each chat run; system\_prompt overrides the agent prompt. hourly\_token\_alarm is the token count per hour that alarms to alert\_email, 0 to disable. | ```object({ enabled = optional(bool, false) model_id = optional(string, "us.anthropic.claude-haiku-4-5-20251001-v1:0") region = optional(string, "") max_requests = optional(number, 15) max_tokens = optional(number, 200000) max_context_length = optional(number, 50000) system_prompt = optional(string, "") hourly_token_alarm = optional(number, 3000000) })``` | `{}` | no |
 | media\_bucket\_name | S3 bucket name for media (string, globally unique), or empty to derive gramps-web-media-<account-id>. | `string` | `""` | no |
 | monthly\_budget\_usd | Monthly budget in USD (number) that the status page cost panel compares spend against. Set the alerting budget itself in keel's finops module. | `number` | `50` | no |
+| oidc | Sign-in with Google and Microsoft (object); each provider is off unless its client\_id is set. No AWS cost, and password sign-in stays on. Each set provider's client secret must be put into its SSM parameter (/gramps-web/<env>/oidc-<provider>-client-secret) before the next deploy, which fails while it holds the placeholder. An identity not linked to an existing account creates a disabled account that an owner approves. | ```object({ google = optional(object({ client_id = string })) microsoft = optional(object({ client_id = string })) })``` | `{}` | no |
 | origin\_secret | Value CloudFront sends to the origin in X-Origin-Verify (string of 32 to 64 letters and digits), or null (the default) to generate one that never changes. Set it only to rotate (README, "Origin secret"). | `string` | `null` | no |
 | origin\_secret\_enforce | Whether the origin proxy answers 403 to a request without a valid X-Origin-Verify (bool). false, the default, only logs the mismatch so that an upgrade can never lock the site out; set true after confirming CloudFront's header arrives (README, "Origin secret"). Takes effect at the next deploy. | `bool` | `false` | no |
 | origin\_secret\_extra | Further X-Origin-Verify values the proxy accepts (list of strings), for rotation (README, "Origin secret"). Empty accepts only origin\_secret. | `list(string)` | `[]` | no |
 | rightsize | Scale-back to the cheapest Spot pool (object); off unless schedule is set. schedule is a systemd OnCalendar expression, optionally with a timezone suffix, and applies on the next instance replacement. min\_uptime\_hours is the churn bound between forced replacements. | ```object({ schedule = optional(string) min_uptime_hours = optional(number, 3) })``` | `{}` | no |
 | site\_title | Site name shown on error pages (string), or empty to use primary\_domain. | `string` | `""` | no |
 | spot | Spot capacity (object). enabled runs Spot only at a fraction of the On-Demand price, and each reclaim costs an outage plus an alert email. Measured on a prod deployment, 2026-10-21 to 2026-11-11: 10 reclaims (about 3 a week), a median outage of 4 minutes, p90 6 minutes, range 2 to 7. allocation\_strategy is price-capacity-optimized, capacity-optimized or lowest-price; rightsize needs lowest-price. | ```object({ enabled = optional(bool, false) allocation_strategy = optional(string, "price-capacity-optimized") })``` | `{}` | no |
-| status | Operational status page at /\_status (object); off unless enabled. min\_role is the lowest Gramps Web role that may view it (nobody locks it). host\_metrics adds disk and memory panels and a disk alarm, billed per custom metric and alarm per month. volume\_metrics adds exact byte metrics, needs host\_metrics and a base-AMI rebuild. cost adds a Cost Explorer panel at 0.01 USD per call on a Lambda cold start. public\_reliability serves redacted uptime history at /\_status/public and cannot combine with min\_role nobody. user\_activity adds a card of each user's last activity and sign-in counts, from proxy token requests kept 365 days in CloudWatch and billed per GB stored and scanned; it needs min\_role owner or admin, takes effect at the next deploy and needs an AMI built at or after this release. The status Lambda reserves 10 concurrent executions and Lambda keeps 100 unreserved, so the account's Lambda concurrency quota must be at least 110; new accounts often start at 10, so request an increase first. | ```object({ enabled = optional(bool, false) min_role = optional(string, "owner") host_metrics = optional(bool, false) volume_metrics = optional(bool, false) cost = optional(bool, false) public_reliability = optional(bool, false) user_activity = optional(bool, false) })``` | `{}` | no |
+| status | Operational status page at /\_status (object); off unless enabled. min\_role is the lowest Gramps Web role that may view it (nobody locks it). host\_metrics adds disk and memory panels and a disk alarm, billed per custom metric and alarm per month. volume\_metrics adds exact byte metrics, needs host\_metrics and a base-AMI rebuild. cost adds a Cost Explorer panel at 0.01 USD per call on a Lambda cold start. public\_reliability serves redacted uptime history at /\_status/public and cannot combine with min\_role nobody. user\_activity adds a card of each user's last activity and sign-in counts, from proxy token requests and provider sign-ins kept 365 days in CloudWatch and billed per GB stored and scanned; it needs min\_role owner or admin, takes effect at the next deploy and needs an AMI built at or after this release. The status Lambda reserves 10 concurrent executions and Lambda keeps 100 unreserved, so the account's Lambda concurrency quota must be at least 110; new accounts often start at 10, so request an increase first. | ```object({ enabled = optional(bool, false) min_role = optional(string, "owner") host_metrics = optional(bool, false) volume_metrics = optional(bool, false) cost = optional(bool, false) public_reliability = optional(bool, false) user_activity = optional(bool, false) })``` | `{}` | no |
 
 ## Outputs
 
@@ -360,6 +394,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | gramps\_pipeline\_name | App CodePipeline name. Run by scripts/deploy.sh gramps, which names it as a constant. |
 | media\_bucket\_arn | S3 media bucket ARN. Read by scripts/backup.sh run and scripts/restore.sh drill, which pass it to `aws backup start-backup-job --resource-arn`. |
 | media\_bucket\_name | S3 media bucket name. Read by scripts/media.sh and scripts/restore.sh drill. |
+| oidc\_callback\_urls | Redirect URI to register with each sign-in provider (var.oidc), listed for every provider because a client is made before its ID exists. |
 | primary\_distribution\_arn | CloudFront distribution ARN for the primary site. Scope an additional\_origins S3 bucket policy to it. |
 | primary\_distribution\_id | CloudFront distribution ID for the primary site (manual invalidations). |
 | primary\_domain | Primary domain the site is served from (var.primary\_domain). Read by scripts/media.sh to reach the app API. |

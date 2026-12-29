@@ -827,3 +827,55 @@ run "status_user_activity_is_for_owners_and_admins" {
   }
   expect_failures = [var.status]
 }
+
+run "oidc_callback_urls_name_both_providers_before_either_is_set" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition = output.oidc_callback_urls == {
+      google    = "https://example.org/api/oidc/callback/google"
+      microsoft = "https://example.org/api/oidc/callback/microsoft"
+    }
+    error_message = "A client is registered with its callback URL before its ID exists."
+  }
+}
+
+run "oidc_client_id_must_not_be_empty" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    oidc = { google = { client_id = "" } }
+  }
+  expect_failures = [var.oidc]
+}
+
+run "oidc_client_id_must_be_one_line" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    oidc = { microsoft = { client_id = "id\nGRAMPSWEB_SECRET_KEY=x" } }
+  }
+  expect_failures = [var.oidc]
+}
+
+run "api_extra_rejects_oidc_keys" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    api = { extra = { OIDC_ENABLED = "true" } }
+  }
+  expect_failures = [var.api]
+}

@@ -192,9 +192,15 @@ variable "spot_interruptions_log_group" {
 }
 
 variable "user_activity_log_group" {
-  description = "Name of the log group holding the proxy's token requests (modules/compute output). The plugin queries it for the Activity card; null adds no grant and no card."
+  description = "Name of the log group holding the proxy's token requests and provider sign-ins (modules/compute output). The plugin queries it for the Activity card; null adds no grant and no card."
   type        = string
   default     = null
+}
+
+variable "oidc_providers" {
+  description = "Sign-in providers configured on the site (google, microsoft), listed on the Activity card's sign-in rows."
+  type        = list(string)
+  default     = []
 }
 
 variable "disabled_panels" {

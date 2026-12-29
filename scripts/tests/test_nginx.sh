@@ -6,8 +6,10 @@
 # per request. After the map files are rewritten in place, a reload switches
 # the mode. The plain listener (8080, published on loopback only) serves
 # without the secret, and the secret never reaches the app. With the activity
-# switch on, token requests on 443, and nothing else, are logged to a file with
-# the bearer token's subject. A stand-in app echoes the header it receives.
+# switch on, token requests and provider sign-in callbacks on 443, and nothing
+# else, are logged to a file with the bearer token's subject; an account link is
+# not. A stand-in app echoes the header it receives and answers a callback as
+# its "case" argument says.
 # Skipped without a reachable Docker daemon or the image.
 set -eu
 
@@ -23,6 +25,8 @@ readonly BUNDLE="$TESTS_DIR/../../build/app/bundle"
 readonly SECRET="s3cret-value"
 readonly EXTRA="older-value"
 readonly TAG="gramps-nginx-test-$$"
+readonly CALLBACK="/api/oidc/callback"
+readonly PROVIDER_CODE="provider-auth-code"
 readonly SUBJECT="0b9f6c1e-5a2d-4c7b-9e31-2f4a8d6c1b05"
 readonly UA_FIREFOX="Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
 readonly UA_CHROME="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
@@ -81,18 +85,37 @@ public_post() {
   probe "$TAG-remote" -X POST -H "X-Origin-Verify: $SECRET" "$@" "https://$REMOTE_IP$_public_post_path"
 }
 
-# logged PATH CURL_ARGS...: the line that POST adds to the activity log, without
-# its timestamp. The log is written after the response, so it is polled for.
-logged() {
-  _logged_before="$(log_count)"
-  public_post "$@" >/dev/null
-  _logged_i=0
-  while [ "$(log_count)" -le "$_logged_before" ]; do
-    [ "$_logged_i" -lt 10 ] || return 0
-    _logged_i=$((_logged_i + 1))
+# public_get PATH CURL_ARGS...: the status of a GET on 443 carrying the secret.
+public_get() {
+  _public_get_path="$1"
+  shift
+  probe "$TAG-remote" -H "X-Origin-Verify: $SECRET" "$@" "https://$REMOTE_IP$_public_get_path"
+}
+
+# new_line COUNT: the activity log line added after the first COUNT, without its
+# timestamp. The log is written after the response, so it is polled for.
+new_line() {
+  _new_line_i=0
+  while [ "$(log_count)" -le "$1" ]; do
+    [ "$_new_line_i" -lt 10 ] || return 0
+    _new_line_i=$((_new_line_i + 1))
     sleep 0.5
   done
   tail -n 1 "$WORK/log/user-activity.log" | sed 's/^[^ ]* //'
+}
+
+# logged PATH CURL_ARGS...: the line that POST adds to the activity log.
+logged() {
+  _logged_before="$(log_count)"
+  public_post "$@" >/dev/null
+  new_line "$_logged_before"
+}
+
+# logged_get PATH CURL_ARGS...: the line that GET adds to the activity log.
+logged_get() {
+  _logged_get_before="$(log_count)"
+  public_get "$@" >/dev/null
+  new_line "$_logged_get_before"
 }
 
 # refresh_line TOKEN: the line logged for a token refresh carrying TOKEN.
@@ -146,10 +169,52 @@ check_unlogged() {
   assert_eq "GETs, other paths and the 8080 listener log nothing" "1" "$(($(log_count) - _check_unlogged_before))"
 }
 
+# check_callback DESCRIPTION PROVIDER CASE STATUS
+check_callback() {
+  assert_eq "$1" "$CALLBACK/$2 $4 user=- client=other" \
+    "$(logged_get "$CALLBACK/$2?case=$3&code=$PROVIDER_CODE" -A curl)"
+}
+
+# Only the last request below is a logged one, so it must add the only line.
+check_callbacks_unlogged() {
+  _check_callbacks_unlogged_before="$(log_count)"
+  assert_eq "an account link redirects" "302" "$(public_get "$CALLBACK/google?case=link")"
+  assert_eq "a failed account link redirects" "302" "$(public_get "$CALLBACK/google?case=linkfail")"
+  public_post "$CALLBACK/google?case=signin" >/dev/null
+  public_get "$CALLBACK/github?case=signin" >/dev/null
+  public_get "$CALLBACK/GOOGLE?case=signin" >/dev/null
+  public_get "$CALLBACK/google/more?case=signin" >/dev/null
+  public_get /api/oidc/login/?provider=google >/dev/null
+  probe "$TAG-local" "http://$LOCAL_IP:8080$CALLBACK/google?case=signin" >/dev/null
+  logged_get "$CALLBACK/google?case=refused" >/dev/null
+  assert_eq "links, POSTs, other providers and paths, and 8080 log nothing" "1" \
+    "$(($(log_count) - _check_callbacks_unlogged_before))"
+}
+
+check_callbacks() {
+  check_callback "a Google sign-in redirect is logged" google signin 302
+  check_callback "a Microsoft sign-in redirect is logged" microsoft signin 302
+  check_callback "a failed provider exchange is logged" google refused 401
+  check_callback "a disabled account is logged" microsoft review 200
+  check_callbacks_unlogged
+  assert_eq "no code reaches the activity log" "0" \
+    "$(grep -cE "$PROVIDER_CODE|gramps-one-time-code|gramps-link-code" "$WORK/log/user-activity.log" || true)"
+  assert_eq "the public log records a callback's path" "yes" \
+    "$(docker logs "$TAG-proxy" 2>&1 | grep -q " \"$CALLBACK/google\"\$" && echo yes || echo no)"
+  assert_eq "and not its query string, which carries the provider's code" "0" \
+    "$(docker logs "$TAG-proxy" 2>&1 | grep -c "$PROVIDER_CODE" || true)"
+  public_get "/?kept=query" >/dev/null
+  assert_eq "the public log keeps any other query string" "yes" \
+    "$(docker logs "$TAG-proxy" 2>&1 | grep -q '"/?kept=query"$' && echo yes || echo no)"
+}
+
 check_refused() {
   _check_refused_before="$(log_count)"
   assert_eq "a token POST without the secret: 403" "403" \
     "$(probe "$TAG-remote" -X POST "https://$REMOTE_IP/api/token/")"
+  sleep 1
+  assert_eq "a callback without the secret: 403" "403" \
+    "$(probe "$TAG-remote" "https://$REMOTE_IP$CALLBACK/google?case=signin")"
   sleep 1
   assert_eq "a refused request is not logged" "0" "$(($(log_count) - _check_refused_before))"
   assert_eq "the same POST with the secret is logged" "/api/token/ 403 user=- client=other" \
@@ -163,6 +228,7 @@ check_switch_off() {
   _check_switch_off_before="$(log_count)"
   public_post /api/token/ >/dev/null
   public_post /api/token/refresh/ >/dev/null
+  public_get "$CALLBACK/google?case=signin" >/dev/null
   sleep 1
   assert_eq "switch off after reload: nothing logged" "0" "$(($(log_count) - _check_switch_off_before))"
 }
@@ -174,6 +240,7 @@ check_activity() {
   check_client chrome "$UA_CHROME"
   check_client safari "$UA_SAFARI"
   check_unlogged
+  check_callbacks
   check_refused
   check_switch_off
 }
@@ -190,6 +257,24 @@ server {
     listen 5000;
     location = /api/token/ {
         return 403;
+    }
+    location ~ ^/api/oidc/callback/ {
+        if ($arg_case = signin) {
+            return 302 "https://origin.example.org/oidc/complete#code=gramps-one-time-code";
+        }
+        if ($arg_case = link) {
+            return 302 "https://origin.example.org/oidc/complete#link_code=gramps-link-code";
+        }
+        if ($arg_case = linkfail) {
+            return 302 "https://origin.example.org/oidc/complete#error=link_failed";
+        }
+        if ($arg_case = refused) {
+            return 401;
+        }
+        if ($arg_case = review) {
+            return 200 "Account Under Review";
+        }
+        return 404;
     }
     location / {
         return 200 "app saw secret=[$http_x_origin_verify]";
