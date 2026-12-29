@@ -141,11 +141,46 @@ def test_the_address_stands_in_for_a_missing_display_name():
     assert display_name(result) == "ann at sender.test via example.org"
 
 
-@pytest.mark.parametrize("headers", [(), ("Reply-To: desk@sender.test",)])
-def test_a_message_without_from_uses_the_site_domain_and_no_reply_to(headers):
-    result = rewrite(message("Subject: hello", *headers))
+def test_a_message_without_a_writer_uses_the_site_domain_and_no_reply_to():
+    result = rewrite(message("Subject: hello"))
 
     assert display_name(result) == "example.org"
+    assert parsed(result)["Reply-To"] is None
+
+
+@pytest.mark.parametrize(
+    "headers, shown",
+    [
+        (
+            ["From: Ann Writer <ann@sender.test>", "Reply-To: desk@sender.test"],
+            "Ann Writer (desk at sender.test)",
+        ),
+        (
+            ["From: ann@sender.test", "Reply-To: bo@sender.test, cy@sender.test"],
+            "bo at sender.test",
+        ),
+        (["Reply-To: desk@sender.test"], "desk at sender.test"),
+        (
+            ["From: Ann <ann@sender.test>", f"Reply-To: {SOURCE}, {labelled('x')}"],
+            "Ann (ann at sender.test)",
+        ),
+    ],
+)
+def test_from_shows_the_one_address_a_reply_will_reach(headers, shown):
+    result = rewrite(message(*headers))
+
+    assert display_name(result) == shown + " via example.org"
+    assert parsed(result).get_all("Reply-To") == [labelled(MESSAGE_ID)]
+
+
+@pytest.mark.parametrize(
+    "address",
+    [SOURCE, labelled("x"), "ren\u00e9e@sender.test", "a" * 250 + "@sender.test"],
+)
+def test_an_address_no_reply_can_reach_is_shown_without_a_reply_to(address):
+    result = rewrite(message(f"From: Ann <{address}>"))
+
+    assert address.replace("@", " at ")[:200] in display_name(result)
     assert parsed(result)["Reply-To"] is None
 
 
@@ -444,31 +479,42 @@ def relay(original=STORED, reply=REPLY, **overrides):
 
 
 @pytest.mark.parametrize(
-    "headers, writers",
+    "headers, writer",
     [
-        (["From: Ann Writer <ann@sender.test>"], ["ann@sender.test"]),
+        (["From: Ann Writer <ann@sender.test>"], "ann@sender.test"),
         (
             ["From: ann@sender.test", "Reply-To: Desk <desk@sender.test>"],
-            ["desk@sender.test"],
+            "desk@sender.test",
         ),
         (
             ['Reply-To: "Writer, Ann" <ann@sender.test>,\r\n bo@sender.test'],
-            ["ann@sender.test", "bo@sender.test"],
+            "ann@sender.test",
+        ),
+        (
+            ["From: bo@sender.test", "Reply-To: cy@sender.test", "Reply-To: x@y.test"],
+            "cy@sender.test",
         ),
         (
             [f"Reply-To: {SOURCE}, {labelled('x')}, ann@sender.test"],
-            ["ann@sender.test"],
+            "ann@sender.test",
         ),
+        (
+            ["From: ann@sender.test", f"Reply-To: {labelled(ORIGINAL_ID)}"],
+            "ann@sender.test",
+        ),
+        (["From: ann@sender.test", "Reply-To: not an address"], "ann@sender.test"),
     ],
 )
-def test_a_reply_is_sent_once_to_the_writers_of_the_original(headers, writers):
-    ses = relay(original=message(*headers))
+def test_a_reply_goes_to_the_one_address_the_forward_showed(headers, writer):
+    original = message(*headers)
+
+    ses = relay(original=original)
 
     ses.send_raw_email.assert_called_once()
     assert ses.send_raw_email.call_args.kwargs["Source"] == SOURCE
-    assert ses.send_raw_email.call_args.kwargs["Destinations"] == writers
-    assert [a.addr_spec for a in parsed(sent_data(ses))["To"].addresses] == writers
-    assert all(not a.display_name for a in parsed(sent_data(ses))["To"].addresses)
+    assert ses.send_raw_email.call_args.kwargs["Destinations"] == [writer]
+    assert parsed(sent_data(ses)).get_all("To") == [writer]
+    assert writer.replace("@", " at ") in display_name(rewrite(original))
 
 
 def test_a_relayed_reply_carries_only_the_rebuilt_headers():
@@ -553,17 +599,6 @@ def test_long_references_drop_the_oldest_ids():
     assert ids[0].encode() not in line
 
 
-def test_many_writers_stay_within_the_line_limit():
-    writers = [f"writer{n:02}-{'x' * 40}@sender.test" for n in range(40)]
-    original = message("Reply-To: " + ",\r\n ".join(writers))
-
-    ses = relay(original=original)
-
-    result = sent_data(ses)
-    assert all(len(line) <= 998 for line in header_block(result).split(b"\r\n"))
-    assert [a.addr_spec for a in parsed(result)["To"].addresses] == writers
-
-
 @pytest.mark.parametrize("title", ["Fam\u00edlia Ren\u00e9e", 'The "A, B" Family'])
 def test_the_site_title_yields_one_valid_from_address(title):
     s3, ses = relay_clients()
@@ -625,6 +660,74 @@ def test_other_mail_to_a_labelled_address_is_forwarded(overrides, capsys):
     assert capsys.readouterr().out.startswith("forwarded ")
 
 
+def reply_from(*from_fields):
+    return REPLY.replace(
+        f"From: {ADMIN_FROM}\r\n".encode(),
+        "".join(f"From: {value}\r\n" for value in from_fields).encode(),
+    )
+
+
+@pytest.mark.parametrize(
+    "from_fields",
+    [
+        ["Mallory <mallory@sender.test>"],
+        [ADMIN_FROM, "mallory@sender.test"],
+        ["mallory@sender.test", ADMIN_FROM],
+        [ADMIN_FROM, ""],
+        [f"{ADMIN_FROM}, mallory@sender.test"],
+        [f"{ADMIN} <mallory@sender.test>"],
+        [],
+    ],
+)
+def test_a_stored_from_that_is_not_only_the_admin_is_forwarded(from_fields, capsys):
+    s3, ses = relay_clients(reply=reply_from(*from_fields))
+
+    run(s3, ses, reply_event())
+
+    assert ses.send_raw_email.call_args.kwargs["Destinations"] == [ADMIN]
+    assert capsys.readouterr().out.startswith("forwarded ")
+
+
+AUTOMATIC = [
+    "Auto-Submitted: auto-replied",
+    "auto-submitted: Auto-Generated; reason=vacation",
+    "Precedence: bulk",
+    "Precedence: junk",
+    "precedence: Auto_Reply",
+    "X-Autoreply: yes",
+]
+
+
+@pytest.mark.parametrize("header", AUTOMATIC)
+@pytest.mark.parametrize("recipient", [labelled(ORIGINAL_ID), SOURCE])
+def test_an_automatic_reply_from_the_admin_is_dropped(header, recipient, capsys):
+    s3, ses = relay_clients(reply=header.encode() + b"\r\n" + REPLY)
+
+    run(s3, ses, reply_event(recipients=[recipient]))
+
+    ses.send_raw_email.assert_not_called()
+    [line] = capsys.readouterr().out.splitlines()
+    assert line.startswith(f"dropped {MESSAGE_ID}: ")
+    assert "@" not in line
+
+
+@pytest.mark.parametrize("header", ["Auto-Submitted: no", "Precedence: first-class"])
+def test_a_reply_a_person_wrote_is_relayed(header, capsys):
+    relay(reply=header.encode() + b"\r\n" + REPLY)
+
+    assert capsys.readouterr().out.startswith("relayed ")
+
+
+@pytest.mark.parametrize("header", AUTOMATIC)
+def test_automatic_mail_from_anyone_else_is_forwarded(header, capsys):
+    s3, ses = fake_clients(header.encode() + b"\r\n" + ORIGINAL)
+
+    run(s3, ses, event())
+
+    assert ses.send_raw_email.call_args.kwargs["Destinations"] == [ADMIN]
+    assert capsys.readouterr().out.startswith("forwarded ")
+
+
 def test_a_reply_to_an_expired_original_is_reported_without_addresses():
     s3, ses = relay_clients(original=None)
 
@@ -653,8 +756,9 @@ def test_another_read_error_propagates_unchanged():
         ["Subject: no writer"],
         ["From: undisclosed"],
         [f"From: {SOURCE}"],
-        ["From: ann@sender.test", f"Reply-To: {labelled(ORIGINAL_ID)}"],
+        [f"From: {labelled('x')}", f"Reply-To: {SOURCE}"],
         ["From: ren\u00e9e@sender.test"],
+        [f"From: {'a' * 250}@sender.test"],
     ],
 )
 def test_an_original_without_a_usable_writer_is_reported(headers):

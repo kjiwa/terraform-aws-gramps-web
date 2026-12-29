@@ -1,8 +1,9 @@
 """Passes mail between writers to the privacy contact address and the admin.
 
-A forward to the admin has a Reply-To labelled with the stored message's ID. The
-admin's reply to that address is rebuilt and sent to the writer as the privacy
-address, without the admin's own.
+A forward to the admin has a Reply-To labelled with the stored message's ID, and
+a From that shows the one address a reply will reach. The admin's reply to the
+labelled address is rebuilt and sent to that address as the privacy address,
+without the admin's own.
 """
 
 import email.errors
@@ -18,6 +19,7 @@ WRITER_LENGTH = 100
 ADDRESS_LENGTH = 254
 LINE_LENGTH = 998
 DROPPED_HEADERS = {b"return-path", b"sender", b"dkim-signature", b"reply-to"}
+BULK_PRECEDENCES = ("bulk", "junk", "auto_reply")
 REPLY_HEADERS = (
     b"subject",
     b"date",
@@ -96,12 +98,48 @@ def _one_line(text):
     return " ".join("".join(c if c.isprintable() else " " for c in text).split())
 
 
-def _display_name(from_value, site_domain):
+def _values(fields, name):
+    return [_value(f) for f in fields if _name(f) == name and _value(f).strip()]
+
+
+def _addresses(values):
+    # One call for each value, so that a malformed one voids only itself.
+    return [
+        address for value in values for _, address in email.utils.getaddresses([value])
+    ]
+
+
+def _can_be_answered(address, forward_from):
+    """Whether a reply can go to it without coming back to the privacy address."""
+    return (
+        "@" in address
+        and len(address) <= ADDRESS_LENGTH
+        and address.isascii()
+        and address.isprintable()
+        and address.lower() != forward_from.lower()
+        and _label(address, forward_from) is None
+    )
+
+
+def _reply_address(fields, forward_from):
+    """The one address a reply goes to: the first usable of Reply-To, then From.
+
+    The forward shows it and the relay sends to it, so the admin sees where a
+    reply goes whatever the writer's Reply-To holds.
+    """
+    values = _values(fields, b"reply-to") + _values(fields, b"from")
+    addresses = _addresses(_unfold(value) for value in values)
+    usable = (a for a in addresses if _can_be_answered(a, forward_from))
+    return next(usable, None)
+
+
+def _display_name(fields, reply_address, site_domain):
+    from_value = next(iter(_values(fields, b"from")), b"")
     name, address = email.utils.parseaddr(_unfold(from_value))
     name = _one_line(_decode_words(name))[:WRITER_LENGTH].rstrip()
     # "at" keeps a second address out of the display name.
-    address = _one_line(address)[:ADDRESS_LENGTH].replace("@", " at ")
-    writer = f"{name} ({address})" if name and address else name or address
+    shown = _one_line(reply_address or address)[:ADDRESS_LENGTH].replace("@", " at ")
+    writer = f"{name} ({shown})" if name and shown else name or shown
     return f"{writer} via {site_domain}" if writer else site_domain
 
 
@@ -116,11 +154,11 @@ def _from_field(display_name, forward_from, newline):
 
 def _sender_fields(fields, forward_from, message_id, newline):
     """The new From, and a Reply-To that leads back to this message's writer."""
-    original = next((f for f in fields if _name(f) == b"from"), None)
+    reply_address = _reply_address(fields, forward_from)
     site_domain = forward_from.rpartition("@")[2]
-    value = _value(original) if original else b""
-    added = [_from_field(_display_name(value, site_domain), forward_from, newline)]
-    if original:
+    display_name = _display_name(fields, reply_address, site_domain)
+    added = [_from_field(display_name, forward_from, newline)]
+    if reply_address:
         reply_to = _labelled(forward_from, message_id)
         added.append(b"Reply-To: " + reply_to.encode("ascii") + newline)
     return added
@@ -146,27 +184,6 @@ def _header_fields(raw):
     return _fields(header_block, _newline(header_block))
 
 
-def _values(fields, name):
-    return [_value(f) for f in fields if _name(f) == name and _value(f).strip()]
-
-
-def _is_writer(address, forward_from):
-    """Whether a reply can go to it without coming back to the privacy address."""
-    return (
-        "@" in address
-        and address.isascii()
-        and address.isprintable()
-        and address.lower() != forward_from.lower()
-        and _label(address, forward_from) is None
-    )
-
-
-def _writers(fields, forward_from):
-    values = _values(fields, b"reply-to") or _values(fields, b"from")
-    parsed = email.utils.getaddresses([_unfold(value) for value in values])
-    return [address for _, address in parsed if _is_writer(address, forward_from)]
-
-
 def _message_ids(fields, name):
     longest = LINE_LENGTH - len("In-Reply-To: ")
     return [
@@ -190,13 +207,7 @@ def _threading_fields(original_fields, newline):
     ]
 
 
-def _to_field(writers, newline):
-    separator = b"," + newline + b" "
-    addresses = separator.join(writer.encode("ascii") for writer in writers)
-    return b"To: " + addresses + newline
-
-
-def relayed_message(reply, original_fields, writers, forward_from, site_title):
+def relayed_message(reply, original_fields, writer, forward_from, site_title):
     """The admin's reply under headers that hold nothing that names the admin."""
     header_block, rest = _split_message(reply)
     newline = _newline(header_block)
@@ -206,7 +217,7 @@ def relayed_message(reply, original_fields, writers, forward_from, site_title):
     ]
     headers = [
         _from_field(_one_line(site_title), forward_from, newline),
-        _to_field(writers, newline),
+        b"To: " + writer.encode("ascii") + newline,
         *copied,
         *_threading_fields(original_fields, newline),
     ]
@@ -234,20 +245,40 @@ def _is_delivery_notice(mail):
     )
 
 
-def _answered_id(received, forward_from, forward_to):
-    """The stored message the admin is replying to, or None for any other mail."""
-    labels = (
-        _label(recipient, forward_from)
-        for recipient in received["receipt"]["recipients"]
-    )
-    label = next((lb for lb in labels if lb and STORED_ID.fullmatch(lb)), None)
-    writers = received["mail"]["commonHeaders"].get("from", [])
-    senders = [address.lower() for _, address in email.utils.getaddresses(writers)]
-    from_admin = (
-        senders == [forward_to.lower()]
+def _is_from_admin(received, fields, forward_to):
+    """Whether From is the admin alone, in SES's reading and in the stored header.
+
+    The DMARC verdict vouches for one From, so a second field or address, or one
+    the two readings disagree on, is unchecked.
+    """
+    stored = [_unfold(_value(f)) for f in fields if _name(f) == b"from"]
+    reported = received["mail"]["commonHeaders"].get("from", [])
+    admin = [forward_to.lower()]
+    return (
+        len(stored) == 1
+        and [a.lower() for a in _addresses(stored)] == admin
+        and [a.lower() for a in _addresses(reported)] == admin
         and received["receipt"]["dmarcVerdict"]["status"] == "PASS"
     )
-    return label if from_admin else None
+
+
+def _is_automatic(fields):
+    """Whether a program wrote it, such as a vacation responder (RFC 3834)."""
+    submitted = [
+        _unfold(v).partition(";")[0] for v in _values(fields, b"auto-submitted")
+    ]
+    precedences = [_unfold(v) for v in _values(fields, b"precedence")]
+    return (
+        any(value.strip().lower() != "no" for value in submitted)
+        or any(value.lower() in BULK_PRECEDENCES for value in precedences)
+        or bool(_values(fields, b"x-autoreply"))
+    )
+
+
+def _answered_id(recipients, forward_from):
+    """The stored message a reply to one of these addresses answers, or None."""
+    labels = (_label(recipient, forward_from) for recipient in recipients)
+    return next((lb for lb in labels if lb and STORED_ID.fullmatch(lb)), None)
 
 
 def _read(s3, bucket, key):
@@ -269,8 +300,7 @@ def _read_original(s3, bucket, answered, message_id):
         ) from error
 
 
-def _forward(bucket, forward_from, forward_to, s3, ses, message_id):
-    raw = _read(s3, bucket, message_id)
+def _forward(raw, forward_from, forward_to, ses, message_id):
     sent = ses.send_raw_email(
         Source=forward_from,
         Destinations=[forward_to],
@@ -279,16 +309,15 @@ def _forward(bucket, forward_from, forward_to, s3, ses, message_id):
     print(f"forwarded {message_id} as {sent['MessageId']}")
 
 
-def _relay(bucket, forward_from, site_title, s3, ses, message_id, answered):
-    reply = _read(s3, bucket, message_id)
+def _relay(reply, bucket, forward_from, site_title, s3, ses, message_id, answered):
     original = _header_fields(_read_original(s3, bucket, answered, message_id))
-    writers = _writers(original, forward_from)
-    if not writers:
+    writer = _reply_address(original, forward_from)
+    if not writer:
         raise ReplyNotRelayed(f"{message_id} answers {answered}, which names no writer")
-    data = relayed_message(reply, original, writers, forward_from, site_title)
+    data = relayed_message(reply, original, writer, forward_from, site_title)
     sent = ses.send_raw_email(
         Source=forward_from,
-        Destinations=writers,
+        Destinations=[writer],
         RawMessage={"Data": data},
     )
     print(f"relayed {message_id} to the writer of {answered} as {sent['MessageId']}")
@@ -301,18 +330,25 @@ def run(bucket, forward_from, forward_to, site_title, s3, ses, event):
         raise UndeliveredForward(
             f"{message_id} is a delivery notice for an earlier forward or reply"
         )
-    answered = _answered_id(received, forward_from, forward_to)
+    raw = _read(s3, bucket, message_id)
+    fields = _header_fields(raw)
+    from_admin = _is_from_admin(received, fields, forward_to)
+    recipients = received["receipt"]["recipients"]
+    answered = _answered_id(recipients, forward_from) if from_admin else None
     failed = _failed_verdicts(received["receipt"])
     verdicts = f"{', '.join(failed)} FAIL"
-    if answered and failed:
+    if from_admin and _is_automatic(fields):
+        # A vacation response is neither an answer to relay nor mail the admin lacks.
+        print(f"dropped {message_id}: an automatic reply from the admin")
+    elif answered and failed:
         # The admin is waiting on this one, so a silent drop would lose it.
         raise ReplyNotRelayed(f"{message_id} answers {answered} but has {verdicts}")
-    if answered:
-        _relay(bucket, forward_from, site_title, s3, ses, message_id, answered)
+    elif answered:
+        _relay(raw, bucket, forward_from, site_title, s3, ses, message_id, answered)
     elif failed:
         print(f"dropped {message_id}: {verdicts}")
     else:
-        _forward(bucket, forward_from, forward_to, s3, ses, message_id)
+        _forward(raw, forward_from, forward_to, ses, message_id)
 
 
 def handler(event, context):
