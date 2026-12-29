@@ -203,6 +203,12 @@ variable "oidc_providers" {
   default     = []
 }
 
+variable "notifier" {
+  description = "Whether the site's weekly post signs in, said on the Activity card's sign-in rows."
+  type        = bool
+  default     = false
+}
+
 variable "disabled_panels" {
   description = "Panel keys the shell hides before its first data fetch resolves, written into config.js."
   type        = list(string)

@@ -148,6 +148,7 @@ module "status" {
   monthly_budget_usd     = var.monthly_budget_usd
   cost_enabled           = var.status.cost
   oidc_providers         = local.oidc_providers
+  notifier               = var.notifications.enabled
   host_metrics_enabled   = var.status.host_metrics
   volume_metrics_enabled = var.status.volume_metrics
   public_reliability     = var.status.public_reliability

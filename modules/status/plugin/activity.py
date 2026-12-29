@@ -79,7 +79,7 @@ def logs_client():
     return _logs
 
 
-def collect(log_group, token, site_url, role_names, now, providers=()):
+def collect(log_group, token, site_url, role_names, now, providers=(), notifier=False):
     """The card's Facts dict; a failed query raises, a failed user list does not."""
     last_active, sign_ins = read_log(log_group, now)
     users = fetch_users(token, site_url)
@@ -91,7 +91,7 @@ def collect(log_group, token, site_url, role_names, now, providers=()):
     return {
         "title": "Activity",
         "rows": window_rows(last_active, now)
-        + sign_in_rows(sign_ins, providers)
+        + sign_in_rows(sign_ins, providers, notifier)
         + active,
         "groups": inactive_groups(inactive),
     }
@@ -208,7 +208,7 @@ def window_rows(last_active, now):
     return rows
 
 
-def sign_in_rows(counts, providers):
+def sign_in_rows(counts, providers, notifier):
     """Accepted and failed totals; with providers, each caption splits its total."""
     methods = sign_in_methods(counts, providers)
     rows = []
@@ -217,11 +217,13 @@ def sign_in_rows(counts, providers):
         caption = password_only
         if methods != [PASSWORD]:
             caption = f"{lead_in}: {method_split(by_method)}."
+        if notifier:
+            caption = f"{caption} {UNCOUNTED}"
         rows.append(
             {
                 "label": f"{label} in {SIGN_IN_DAYS} days",
                 "value": sum(by_method.values()),
-                "caption": f"{caption} {UNCOUNTED}",
+                "caption": caption,
             }
         )
     return rows
