@@ -1,71 +1,5 @@
-/* --primary and --accent resolve to theme.ts DEFAULT_PRIMARY/DEFAULT_SECONDARY
-   via --gw-default-* custom properties injected by gwFinalize
-   (vite/finalize.ts). */
-:root {
-  --primary: var(--gw-default-primary);
-  --accent: var(--gw-default-secondary);
-  --bg: #f5f4f3;
-  --card: #ffffff;
-  --cardbd: #e6e3e1;
-  --h: #1a1a1a;
-  --sub: #5f6368;
-  --foot: #9aa0a6;
-  --icbg: #efe7e4;
-  --ic: var(--primary);
-  --chipbg: #fbeeda;
-  --chipfg: #8a4b0b;
-  --bartext: #ffffff;
-}
-:root[data-theme='dark'] {
-  --bg: #121212;
-  --card: #1e1b1a;
-  --cardbd: #34302e;
-  --h: #f0eeed;
-  --sub: #a9a3a0;
-  --foot: #7d7672;
-  --icbg: #3a302c;
-  --ic: #c9a89a;
-  --chipbg: #3a2e16;
-  --chipfg: #e8b864;
-  --barbg: #231f1e;
-}
-* {
-  box-sizing: border-box;
-}
-html,
-body {
-  margin: 0;
-  min-height: 100%;
-}
-body {
-  font-family:
-    'Roboto',
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
-  background: var(--bg);
-  color: var(--h);
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-}
-header {
-  height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 18px;
-  background: var(--primary);
-  color: var(--bartext);
-}
-:root[data-theme='dark'] header {
-  background: var(--barbg);
-}
-header .title {
-  font-size: 17px;
-  font-weight: 500;
-}
+@import '../shared/base.css';
+
 main {
   flex: 1;
   display: flex;
@@ -142,6 +76,7 @@ button.retry {
   color: #fff;
   border: none;
   border-radius: 8px;
+  min-height: 44px;
   padding: 10px 22px;
   font-size: 15px;
   font-weight: 500;
@@ -155,14 +90,4 @@ p.cd {
   font-size: 13px;
   color: var(--foot);
   margin: 18px 0 0;
-}
-footer {
-  text-align: center;
-  padding: 0 0 22px;
-  font-size: 12px;
-  color: var(--foot);
-  background: var(--bg);
-}
-footer a {
-  color: var(--sub);
 }
