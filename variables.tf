@@ -375,7 +375,7 @@ variable "privacy_contact_forward" {
 }
 
 variable "notifications" {
-  description = "Email notices about the family tree (object); off unless enabled. share_post sends recipients, on each of its days at hour, one email holding a post to share with the family: an archive photo, the event_types (Birth, Marriage, Death) falling before the next share day for the families of roots (Gramps IDs, their relatives and partners), and what was added since the last one; without share_post nothing is sent. include_deceased lists the dead too, and Death requires it. Private records are left out. timezone is an IANA name that EventBridge Scheduler checks at apply; hour and the post's dates are read in it. Create the Gramps Web user notifier with the Member role and the password held in the SSM parameter that the notifier_password_ssm_path output names. Billed: one Lambda run and one email per share day, one CloudWatch alarm per month and one standard SSM parameter. The share page at /_share/ is public and holds no data; it appears at the next scripts/deploy.sh web, and the status page's activity card leaves the notifier out from the next scripts/deploy.sh gramps."
+  description = "Email notices about the family tree (object); off unless enabled. share_post sends recipients, on each of its days at hour, one email holding a post to share with the family: an archive photo, the event_types (Birth, Marriage, Death) falling before the next share day for the families of roots (Gramps IDs, their relatives and partners), and what was added since the last one; enabled requires it. include_deceased lists the dead too, and Death requires it. Private records are left out. timezone is an IANA name that EventBridge Scheduler checks at apply; hour and the post's dates are read in it. Create the Gramps Web user notifier with the Member role and the password held in the SSM parameter that the notifier_password_ssm_path output names. Billed: one Lambda run and one email per share day, one CloudWatch alarm per month and one standard SSM parameter. The share page at /_share/ is public and holds no data; it appears at the next scripts/deploy.sh web, and the status page's activity card leaves the notifier out from the next scripts/deploy.sh gramps."
   type = object({
     enabled          = optional(bool, false)
     timezone         = optional(string, "UTC")
@@ -404,6 +404,10 @@ variable "notifications" {
   validation {
     condition     = var.notifications.include_deceased || !contains(var.notifications.event_types, "Death")
     error_message = "notifications.event_types can hold Death only with include_deceased, because the remembrance section lists only the dead."
+  }
+  validation {
+    condition     = !var.notifications.enabled || var.notifications.share_post != null
+    error_message = "notifications.enabled requires notifications.share_post, because the share post is the only notice sent and the function and its alarm would be billed for nothing."
   }
   validation {
     condition     = var.notifications.share_post == null || var.notifications.enabled

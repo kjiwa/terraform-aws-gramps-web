@@ -959,7 +959,7 @@ run "share_post_turns_on_the_notifier_and_the_share_page" {
   }
 }
 
-run "notifications_without_a_share_post_serve_no_page" {
+run "enabled_notifications_need_a_share_post" {
   command = plan
   providers = {
     aws           = aws
@@ -968,15 +968,7 @@ run "notifications_without_a_share_post_serve_no_page" {
   variables {
     notifications = { enabled = true }
   }
-
-  assert {
-    condition     = length(module.notifier) == 1 && !local.share_page
-    error_message = "Without a share post there is a notifier and no share page."
-  }
-  assert {
-    condition     = output.share_url == null
-    error_message = "share_url must be null without a share post."
-  }
+  expect_failures = [var.notifications]
 }
 
 run "notifications_hour_must_not_pass_23" {
