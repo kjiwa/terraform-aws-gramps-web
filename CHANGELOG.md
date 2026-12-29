@@ -2,6 +2,22 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.17.0] - 2026-12-28
+
+### Added
+
+- `privacy_contact_email` (empty by default) serves a public [privacy page](README.md#sign-in-providers) at `/_privacy/`, the privacy policy link a Google sign-in client needs before it can be published. The page names the providers set in `oidc` and prints the address for removal requests.
+- The `privacy_url` output: the link to enter for a provider's client.
+
+### Changed
+
+- CloudFront sends `X-Robots-Tag: noindex` with the app, its static assets, the error pages and the privacy page, so search engines drop the site as they next crawl it.
+- The error pages' footer and countdown text meet a 4.5:1 contrast ratio in both themes, the retry button is 44px tall, and a long site title wraps in the header.
+
+### Upgrade
+
+- Move the module ref to `v1.17.0` and `source_branch` to `release-1.17`. `terraform init`, apply, then `scripts/deploy.sh --root <root> web`. The plan updates the security headers policy, the pipeline's source branch and the build projects; with `privacy_contact_email` set it also adds a CloudFront function and one cache behavior on the primary distribution. It changes no launch template or Auto Scaling group, so it starts no instance refresh.
+
 ## [1.16.0] - 2026-12-28
 
 ### Added
