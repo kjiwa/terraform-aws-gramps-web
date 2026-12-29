@@ -10,6 +10,8 @@ azmove-state-*.json
 # Restore drill manifests written by scripts/restore.sh drill -- carry the same
 # account-scoped detail as state.
 restore-drill-*.json
+# Lambda bundles archive_file writes at plan time.
+modules/*/dist/*.zip
 # Python bytecode cache, left behind by running the plugin tests.
 __pycache__/
 *.pyc

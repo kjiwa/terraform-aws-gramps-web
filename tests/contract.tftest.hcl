@@ -349,6 +349,7 @@ run "privacy_page_follows_the_contact_address" {
   }
   variables {
     privacy_contact_email = "privacy@example.org"
+    alert_email           = "ops@example.net"
   }
 
   assert {

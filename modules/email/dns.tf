@@ -41,3 +41,13 @@ resource "aws_route53_record" "dmarc" {
   ttl     = 1800
   records = [local.dmarc_value]
 }
+
+resource "aws_route53_record" "inbound_mx" {
+  count = local.forward_count
+
+  zone_id = local.zone_id
+  name    = var.primary_domain
+  type    = "MX"
+  ttl     = 1800
+  records = ["10 inbound-smtp.${local.region}.amazonaws.com"]
+}
