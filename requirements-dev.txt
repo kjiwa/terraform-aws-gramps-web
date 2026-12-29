@@ -1,4 +1,4 @@
 # Dev/test-only dependency for the status plugin tests
-# (modules/status/tests) and the mail forwarder tests
-# (modules/email/lambda). Not shipped.
+# (modules/status/tests), the notifier tests (modules/notifier/tests) and the
+# mail forwarder tests (modules/email/lambda). Not shipped.
 pytest==9.2.0
