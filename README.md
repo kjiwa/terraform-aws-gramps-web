@@ -252,11 +252,11 @@ notifications = {
 
 Until that user exists, each run fails and the alert topic is told.
 
-**Preview.** This sends the post for a date to `recipients`; a failure shows in the output:
+**Preview.** This sends the post for a date to `recipients`; a failure shows in the output. The read timeout outlasts the function's two minutes, so the CLI never retries a slow run into a second email:
 
 ```sh
 aws lambda invoke --function-name gramps-web-notifier \
-  --cli-binary-format raw-in-base64-out \
+  --cli-read-timeout 150 --cli-binary-format raw-in-base64-out \
   --payload '{"mode":"share","date":"YYYY-MM-DD"}' /dev/stdout
 ```
 
@@ -277,7 +277,7 @@ aws lambda invoke --function-name gramps-web-notifier \
 
 ## Sleeping the site
 
-`active = false` stops the instance and the canary alarms and keeps all data. Public IPv4, KMS keys, the Route 53 zone, ECR, EBS, and the origin certificate keep billing; the `active` input in the [module reference](#module-reference) gives the amount. Setting it back to `true` and applying wakes the site in about five minutes. The weekly share post stays scheduled, and its runs fail and reach the alert topic while the site is asleep.
+`active = false` stops the instance and the canary alarms and keeps all data. Public IPv4, KMS keys, the Route 53 zone, ECR, EBS, and the origin certificate keep billing; the `active` input in the [module reference](#module-reference) gives the amount. Setting it back to `true` and applying wakes the site in about five minutes. The weekly share post is paused while the site is asleep.
 
 ## Release branches
 

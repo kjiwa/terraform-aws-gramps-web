@@ -28,6 +28,11 @@ variable "alert_topic_arn" {
   type        = string
 }
 
+variable "active" {
+  description = "Whether the site is awake; a sleeping site cannot be read, so its schedule is paused."
+  type        = bool
+}
+
 variable "timezone" {
   description = "IANA timezone the hour and the post's dates are read in."
   type        = string

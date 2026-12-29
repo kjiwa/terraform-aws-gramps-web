@@ -15,6 +15,7 @@ resource "aws_scheduler_schedule" "share" {
 
   schedule_expression          = "cron(0 ${var.hour} ? * ${join(",", var.share_post.days)} *)"
   schedule_expression_timezone = var.timezone
+  state                        = var.active ? "ENABLED" : "DISABLED"
 
   flexible_time_window {
     mode = "OFF"

@@ -16,6 +16,7 @@ variables {
   from_address     = "no-reply@example.org"
   ses_identity_arn = "arn:aws:ses:us-east-1:123456789012:identity/example.org"
   alert_topic_arn  = "arn:aws:sns:us-east-1:123456789012:gramps-web-alerts"
+  active           = true
   timezone         = "UTC"
   hour             = 8
   include_deceased = false
@@ -52,6 +53,25 @@ run "one_day_at_the_default_hour" {
   assert {
     condition     = jsondecode(aws_scheduler_schedule.share[0].target[0].input) == { mode = "share" }
     error_message = "The schedule must ask for the share post."
+  }
+  assert {
+    condition     = aws_scheduler_schedule.share[0].state == "ENABLED"
+    error_message = "An awake site must run its schedule."
+  }
+}
+
+run "a_sleeping_site_pauses_the_schedule" {
+  command = plan
+  module {
+    source = "./modules/notifier"
+  }
+  variables {
+    active = false
+  }
+
+  assert {
+    condition     = aws_scheduler_schedule.share[0].state == "DISABLED"
+    error_message = "A sleeping site cannot be read, so its schedule must not run."
   }
 }
 

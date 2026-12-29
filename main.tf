@@ -171,6 +171,7 @@ module "notifier" {
   from_address     = module.email.from_address
   ses_identity_arn = module.email.identity_arn
   alert_topic_arn  = module.monitoring.alert_topic_arn
+  active           = var.active
 
   timezone         = var.notifications.timezone
   hour             = var.notifications.hour
