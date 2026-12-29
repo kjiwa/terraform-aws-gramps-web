@@ -207,6 +207,8 @@ privacy_contact_email = "privacy@example.org"
 
 Apply, then `scripts/deploy.sh --root <root> web`. The page states what a sign-in shares with the site, what the site keeps, that nothing is passed on, and how to ask for removal at that address. It names the providers set in `oidc` and mentions the activity log when `status.user_activity` is on, so run `web` again after changing either. The text is in `build/web/src/privacy/copy.ts`.
 
+**Contact address.** An address at `primary_domain` needs no mailbox: SES receives its mail and a function forwards it to `alert_email`, where Reply answers the writer. A forward that fails arrives on the alert topic as the function's failure record, which names the writer, the subject and the message ID; the message is the object of that name in the `gramps-web-mail-<account id>` bucket. SES sends at most 10 MB this way, so a larger message is held and not forwarded. `privacy_contact_forward` turns this off for a domain that has a mail service.
+
 **Turn a provider off.** Remove it from `oidc` and apply, which deletes its secret parameter, then deploy.
 
 ## Sleeping the site
@@ -219,9 +221,9 @@ CodePipeline and CodeBuild pull `build/` and `scripts/` from `repo_url` on `sour
 
 ```hcl
 module "gramps_web" {
-  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.17.0"
+  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.18.0"
   repo_url      = "https://github.com/<you>/terraform-aws-gramps-web"
-  source_branch = "release-1.17"
+  source_branch = "release-1.18"
   # ...
 }
 ```
@@ -259,7 +261,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
    terraform init
    terraform apply -target=module.gramps_web.aws_codeconnections_connection.github \
      -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.17
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.18
    ```
 
 4. Approve it: in the console, open Developer Tools, Settings, Connections, update the pending `gramps-web` connection, and install the GitHub app on your fork.
@@ -268,7 +270,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
 
    ```sh
    terraform apply -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.17
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.18
    ```
 
    The first apply in a new account can fail while the Auto Scaling group launches its first instance ("Authentication Failure"); re-running the apply succeeded in testing. The status page at `/_status` is off by default: set `status = { enabled = true }` on the module (`min_role` picks who may view it) after raising the account's Lambda concurrency quota (see the `status` input).
@@ -287,7 +289,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
 - CloudFront reaches the origin over HTTPS with an ACM exportable certificate for `origin.<primary_domain>`, which the instance exports at deploy time. The origin security group admits only the CloudFront origin-facing prefix list on port 443, which every CloudFront distribution shares, so CloudFront also sends a secret in `X-Origin-Verify`; see [Origin secret](#origin-secret). The app never receives it, and on-instance health checks use a loopback-only listener.
 - CloudFront adds HSTS (one year, no subdomains or preload), `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`, a `frame-ancestors 'self'` CSP and `X-Robots-Tag: noindex` to the app, its static assets, the error pages and the privacy page. The status page and `additional_cache_behaviors` set their own. `noindex` keeps the site out of search results; there is no `robots.txt` disallow, because a crawler that may not fetch a page never sees its `noindex`.
 - Instance metadata allows a hop limit of 2, so the app containers can read the instance role's credentials (S3 media, Bedrock, SSM parameters, the data volume, the EIP). This is an accepted risk of running the containers on the host's bridge network: any code that runs in the app container is trusted with the role. Narrowing it means giving the containers a role of their own (or a credential proxy) in place of the host role, and is not done here.
-- SES starts in the sandbox in a new account. Invite and reset emails reach only verified recipients until you request production access.
+- SES starts in the sandbox in a new account. Invite and reset emails, and mail forwarded from the privacy contact address, reach only verified recipients until you request production access.
 - One deployment per account: resource names are fixed, and `env` namespaces only SSM parameters and CodeDeploy.
 - `prevent_destroy` on the data volume and media bucket makes `terraform destroy` stop by design; [docs/teardown.md](docs/teardown.md) lists the steps. The audit trail bucket is Object-Locked for a year by default, which blocks teardown of a trial.
 
@@ -377,6 +379,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | origin\_secret\_enforce | Whether the origin proxy answers 403 to a request without a valid X-Origin-Verify (bool). false, the default, only logs the mismatch so that an upgrade can never lock the site out; set true after confirming CloudFront's header arrives (README, "Origin secret"). Takes effect at the next deploy. | `bool` | `false` | no |
 | origin\_secret\_extra | Further X-Origin-Verify values the proxy accepts (list of strings), for rotation (README, "Origin secret"). Empty accepts only origin\_secret. | `list(string)` | `[]` | no |
 | privacy\_contact\_email | Address printed on the public privacy page at /\_privacy/ (string), or empty to serve no page. The page states what sign-in shares and how to ask for removal, and is the privacy link a Google sign-in client needs before it can be published. It is readable signed out, so use an address meant to be public. Takes effect at the next scripts/deploy.sh web. | `string` | `""` | no |
+| privacy\_contact\_forward | Whether SES receives mail for privacy\_contact\_email and forwards it to alert\_email with Reply-To set to the writer (bool). Applies only when that address is at primary\_domain. Received mail is kept 30 days in S3, mail SES marks as spam or virus is not forwarded, and a failed forward is reported to the alert topic. Set false when the domain already has a mail service: forwarding adds an MX record at primary\_domain and makes its receipt rule set the Region's active one. Needs a Region with SES email receiving; about 0.10 USD per 1,000 messages. | `bool` | `true` | no |
 | rightsize | Scale-back to the cheapest Spot pool (object); off unless schedule is set. schedule is a systemd OnCalendar expression, optionally with a timezone suffix, and applies on the next instance replacement. min\_uptime\_hours is the churn bound between forced replacements. | ```object({ schedule = optional(string) min_uptime_hours = optional(number, 3) })``` | `{}` | no |
 | site\_title | Site name shown on error pages (string), or empty to use primary\_domain. | `string` | `""` | no |
 | spot | Spot capacity (object). enabled runs Spot only at a fraction of the On-Demand price, and each reclaim costs an outage plus an alert email. Measured on a prod deployment, 2026-10-21 to 2026-11-11: 10 reclaims (about 3 a week), a median outage of 4 minutes, p90 6 minutes, range 2 to 7. allocation\_strategy is price-capacity-optimized, capacity-optimized or lowest-price; rightsize needs lowest-price. | ```object({ enabled = optional(bool, false) allocation_strategy = optional(string, "price-capacity-optimized") })``` | `{}` | no |

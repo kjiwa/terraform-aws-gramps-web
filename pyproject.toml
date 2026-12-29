@@ -1,5 +1,6 @@
 [tool.pytest.ini_options]
 testpaths = [
+  "modules/email/lambda",
   "modules/status/tests",
 ]
 

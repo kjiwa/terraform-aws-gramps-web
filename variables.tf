@@ -351,6 +351,20 @@ variable "privacy_contact_email" {
   }
 }
 
+variable "privacy_contact_forward" {
+  description = "Whether SES receives mail for privacy_contact_email and forwards it to alert_email with Reply-To set to the writer (bool). Applies only when that address is at primary_domain. Received mail is kept 30 days in S3, mail SES marks as spam or virus is not forwarded, and a failed forward is reported to the alert topic. Set false when the domain already has a mail service: forwarding adds an MX record at primary_domain and makes its receipt rule set the Region's active one. Needs a Region with SES email receiving; about 0.10 USD per 1,000 messages."
+  type        = bool
+  default     = true
+  validation {
+    condition = (
+      !var.privacy_contact_forward ||
+      !endswith(lower(var.privacy_contact_email), "@${lower(var.primary_domain)}") ||
+      !endswith(lower(var.alert_email), "@${lower(var.primary_domain)}")
+    )
+    error_message = "alert_email must not be at primary_domain while privacy_contact_email is forwarded, because the forward would be delivered back to this domain's own receiving. Use an alert_email elsewhere or set privacy_contact_forward = false."
+  }
+}
+
 variable "frontend" {
   description = "Gramps Web browser config, window.grampsjsConfig (object). Empty strings keep the upstream default and omit the key. The map style fields are MapLibre style URLs for the light map, dark map and OpenHistoricalMap overlay."
   type = object({

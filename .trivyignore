@@ -9,9 +9,10 @@
 # silently dropped message rather than an error.
 AVD-AWS-0095
 
-# S3 buckets (pipeline artifacts, web-build cache): already SSE-S3
-# (AES256) encrypted; a CMK adds cost and key-policy upkeep with no
-# meaningful gain for build artifacts and an npm tarball cache.
+# S3 buckets (pipeline artifacts, web-build cache, received mail): already
+# SSE-S3 (AES256) encrypted; a CMK adds cost and key-policy upkeep with no
+# meaningful gain for build artifacts, an npm tarball cache and mail held
+# 30 days on its way to an inbox.
 AVD-AWS-0132
 
 # ECR tag mutability is required: the same gramps_web_version tag is

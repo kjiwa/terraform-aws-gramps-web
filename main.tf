@@ -21,6 +21,11 @@ module "email" {
   primary_domain = var.primary_domain
   zone_ids       = local.zone_ids
   dmarc_rua      = var.dmarc_rua
+  forward = local.privacy_forward ? {
+    address         = lower(var.privacy_contact_email)
+    to              = var.alert_email
+    alert_topic_arn = module.monitoring.alert_topic_arn
+  } : null
 }
 
 module "compute" {
