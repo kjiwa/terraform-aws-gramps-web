@@ -231,7 +231,7 @@ notifications = {
 }
 ```
 
-`roots` are Gramps IDs. The post covers everyone who shares an ancestor with one of them, and their partners; private records are always left out, as is anyone whose death is recorded privately. `event_types` picks the dates listed: `Birth` (the default), `Marriage` for wedding anniversaries, and `Death`. Birthdays and anniversaries are those of the living unless `include_deceased`, which `Death` requires. The [module reference](#module-reference) covers the share days, hour and time zone.
+`recipients` should be relatives with accounts: the [privacy page](#sign-in-providers) says the tree is shown to no one else. `roots` are Gramps IDs. The post covers everyone who shares an ancestor with one of them, and their partners; private records are always left out, as is anyone whose death is recorded privately. `event_types` picks the dates listed: `Birth` (the default), `Marriage` for wedding anniversaries, and `Death`. Birthdays and anniversaries are those of the living unless `include_deceased`, which `Death` requires. The [module reference](#module-reference) covers the share days, hour and time zone.
 
 **Turn it on.**
 
