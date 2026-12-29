@@ -10,6 +10,9 @@ SOURCE = "privacy@example.org"
 ADMIN = "ops@example.net"
 BUCKET = "mail-bucket"
 MESSAGE_ID = "o3vrnil0e2ic28trm7dfhrc2v0clambda4nbp0g1"
+ORIGINAL_ID = "ge5m8jhcmu8b5omka1rs78d9n9dsb2grngeovc81"
+SITE_TITLE = "Example Family"
+ADMIN_FROM = f"Pat Admin <{ADMIN}>"
 
 BODY = (
     b"\r\n"
@@ -46,8 +49,16 @@ ORIGINAL = message(
 )
 
 
+def labelled(label):
+    return f"privacy+{label}@example.org"
+
+
 def rewrite(raw):
-    return forward.rewrite_headers(raw, SOURCE)
+    return forward.rewrite_headers(raw, SOURCE, MESSAGE_ID)
+
+
+def header_block(raw):
+    return raw.split(b"\r\n\r\n", 1)[0]
 
 
 def parsed(raw):
@@ -65,6 +76,8 @@ def event(
     virus="PASS",
     source="ann@sender.test",
     writers=("Ann <ann@sender.test>",),
+    recipients=(SOURCE,),
+    dmarc="PASS",
 ):
     return {
         "Records": [
@@ -76,6 +89,8 @@ def event(
                         "commonHeaders": {"from": list(writers)},
                     },
                     "receipt": {
+                        "recipients": list(recipients),
+                        "dmarcVerdict": {"status": dmarc},
                         "spamVerdict": {"status": spam},
                         "virusVerdict": {"status": virus},
                     },
@@ -93,35 +108,42 @@ def fake_clients(raw=ORIGINAL):
     return s3, ses
 
 
-def run(s3, ses, received):
-    forward.run(BUCKET, SOURCE, ADMIN, s3, ses, received)
+def run(s3, ses, received, site_title=SITE_TITLE):
+    forward.run(BUCKET, SOURCE, ADMIN, site_title, s3, ses, received)
 
 
-def test_from_names_the_writer_and_reply_to_addresses_them():
+def test_from_names_the_writer_and_reply_to_is_labelled_with_the_message():
     result = rewrite(ORIGINAL)
 
     assert result.startswith(
-        b'From: "Ann Writer via example.org" <privacy@example.org>\r\n'
+        b'From: "Ann Writer (ann at sender.test) via example.org"'
+        b" <privacy@example.org>\r\n"
     )
-    assert b"\r\nReply-To: Ann Writer <ann@sender.test>\r\n" in result
+    assert parsed(result).get_all("Reply-To") == [labelled(MESSAGE_ID)]
 
 
-def test_an_existing_reply_to_is_kept():
-    raw = message("From: ann@sender.test", "Reply-To: desk@sender.test")
+def test_a_writers_own_reply_to_is_replaced():
+    raw = message(
+        "Reply-To: desk@sender.test",
+        "From: ann@sender.test",
+        "reply-to: other@sender.test",
+    )
 
     result = rewrite(raw)
 
-    assert parsed(result).get_all("Reply-To") == ["desk@sender.test"]
+    assert parsed(result).get_all("Reply-To") == [labelled(MESSAGE_ID)]
+    assert b"@sender.test" not in header_block(result)
 
 
 def test_the_address_stands_in_for_a_missing_display_name():
     result = rewrite(message("From: ann@sender.test"))
 
-    assert display_name(result) == "ann@sender.test via example.org"
+    assert display_name(result) == "ann at sender.test via example.org"
 
 
-def test_a_message_without_from_uses_the_site_domain_and_no_reply_to():
-    result = rewrite(message("Subject: hello"))
+@pytest.mark.parametrize("headers", [(), ("Reply-To: desk@sender.test",)])
+def test_a_message_without_from_uses_the_site_domain_and_no_reply_to(headers):
+    result = rewrite(message("Subject: hello", *headers))
 
     assert display_name(result) == "example.org"
     assert parsed(result)["Reply-To"] is None
@@ -170,17 +192,19 @@ def test_folded_headers_are_kept_and_a_folded_from_is_read():
     result = rewrite(raw)
 
     assert b"Subject: a long\r\n subject\r\n" in result
-    assert b"Reply-To: Ann\r\n Writer\r\n\t<ann@sender.test>\r\n" in result
-    assert display_name(result) == "Ann Writer via example.org"
+    assert display_name(result) == "Ann Writer (ann at sender.test) via example.org"
 
 
 @pytest.mark.parametrize(
     "header, name",
     [
-        ("=?utf-8?q?Ren=C3=A9e?= <r@sender.test>", "Renée"),
-        ("=?iso-8859-1?b?UmVu6WU=?= <r@sender.test>", "Renée"),
-        ('"Writer, Ann" <ann@sender.test>', "Writer, Ann"),
-        (r'"Ann \"A\" Writer" <ann@sender.test>', 'Ann "A" Writer'),
+        ("=?utf-8?q?Ren=C3=A9e?= <r@sender.test>", "Renée (r at sender.test)"),
+        ("=?iso-8859-1?b?UmVu6WU=?= <r@sender.test>", "Renée (r at sender.test)"),
+        ('"Writer, Ann" <ann@sender.test>', "Writer, Ann (ann at sender.test)"),
+        (
+            r'"Ann \"A\" Writer" <ann@sender.test>',
+            'Ann "A" Writer (ann at sender.test)',
+        ),
     ],
 )
 def test_awkward_display_names_stay_one_valid_address(header, name):
@@ -219,6 +243,23 @@ def test_a_long_display_name_stays_within_the_line_limit():
     )
     assert len(from_line) < 998
     assert display_name(result).startswith("Ann Ann")
+
+
+@pytest.mark.parametrize("name", ["Ann " * 300, "Ren\u00e9e " * 300])
+def test_a_long_name_and_address_stay_within_the_line_limit(name):
+    address = "a" * 63 + "@" + ".".join(["b" * 61] * 3) + ".test"
+    assert len(address) == 254
+
+    result = rewrite(message(f"From: {name}<{address}>"))
+
+    assert all(len(line) <= 998 for line in header_block(result).split(b"\r\n"))
+    assert address.replace("@", " at ") in display_name(result)
+
+
+def test_an_overlong_address_stays_within_the_line_limit():
+    result = rewrite(message(f"From: <{'a' * 2000}@sender.test>"))
+
+    assert all(len(line) <= 998 for line in header_block(result).split(b"\r\n"))
 
 
 @pytest.mark.parametrize(
@@ -291,7 +332,12 @@ def test_the_handler_reads_its_addresses_and_bucket_from_the_environment():
     s3, ses = fake_clients()
     boto3 = mock.MagicMock()
     boto3.client.side_effect = {"s3": s3, "ses": ses}.get
-    environ = {"MAIL_BUCKET": BUCKET, "FORWARD_FROM": SOURCE, "FORWARD_TO": ADMIN}
+    environ = {
+        "MAIL_BUCKET": BUCKET,
+        "FORWARD_FROM": SOURCE,
+        "FORWARD_TO": ADMIN,
+        "SITE_TITLE": SITE_TITLE,
+    }
 
     with (
         mock.patch.dict("os.environ", environ),
@@ -300,3 +346,337 @@ def test_the_handler_reads_its_addresses_and_bucket_from_the_environment():
         forward.handler(event(), None)
 
     assert ses.send_raw_email.call_args.kwargs["Destinations"] == [ADMIN]
+
+
+def test_the_handler_passes_the_site_title_to_a_relayed_reply():
+    s3, ses = relay_clients()
+    boto3 = mock.MagicMock()
+    boto3.client.side_effect = {"s3": s3, "ses": ses}.get
+    environ = {
+        "MAIL_BUCKET": BUCKET,
+        "FORWARD_FROM": SOURCE,
+        "FORWARD_TO": ADMIN,
+        "SITE_TITLE": SITE_TITLE,
+    }
+
+    with (
+        mock.patch.dict("os.environ", environ),
+        mock.patch.dict("sys.modules", {"boto3": boto3}),
+    ):
+        forward.handler(reply_event(), None)
+
+    assert display_name(sent_data(ses)) == SITE_TITLE
+
+
+STORED = message(
+    "From: Ann Writer <ann@sender.test>",
+    "To: privacy@example.org",
+    "Subject: Remove my account",
+    "Message-ID: <original@sender.test>",
+    "References: <first@sender.test>\r\n <second@sender.test>",
+)
+
+REPLY = message(
+    "Received: from mail.example.net (ops@example.net)",
+    "Return-Path: <ops@example.net>",
+    "DKIM-Signature: v=1; d=example.net; b=abc=",
+    "X-Gm-Message-State: ops@example.net",
+    "MIME-Version: 1.0",
+    f"From: {ADMIN_FROM}",
+    "Sender: ops@example.net",
+    f"Reply-To: {ADMIN_FROM}",
+    "Cc: Pat Admin <ops@example.net>",
+    "Bcc: ops@example.net",
+    "Message-ID: <reply@mail.example.net>",
+    "In-Reply-To: <forward@amazonses.test>",
+    "References: <forward@amazonses.test>",
+    "User-Agent: Pat Admin's client",
+    "List-Unsubscribe: <mailto:ops@example.net>",
+    "Date: Tue, 29 Dec 2026 12:00:00 +0000",
+    "Subject: Re: Remove\r\n my account",
+    f"To: Ann Writer <{labelled(ORIGINAL_ID)}>",
+    'Content-Type: multipart/mixed;\r\n boundary="sep"',
+    "Content-Transfer-Encoding: 7bit",
+)
+
+
+class AwsError(Exception):
+    """Carries its code where botocore's ClientError does."""
+
+    def __init__(self, code):
+        super().__init__(code)
+        self.response = {"Error": {"Code": code}}
+
+
+def relay_clients(original=STORED, reply=REPLY):
+    objects = {MESSAGE_ID: reply, ORIGINAL_ID: original}
+
+    def get_object(Bucket, Key):
+        assert Bucket == BUCKET
+        if Key not in objects:
+            raise AwsError("NoSuchKey")
+        return {"Body": io.BytesIO(objects[Key])}
+
+    s3, ses = fake_clients()
+    s3.get_object.side_effect = get_object
+    if original is None:
+        del objects[ORIGINAL_ID]
+    return s3, ses
+
+
+def reply_event(**overrides):
+    fields = {
+        "source": ADMIN,
+        "writers": [ADMIN_FROM],
+        "recipients": [labelled(ORIGINAL_ID)],
+    }
+    return event(**{**fields, **overrides})
+
+
+def sent_data(ses):
+    return ses.send_raw_email.call_args.kwargs["RawMessage"]["Data"]
+
+
+def relay(original=STORED, reply=REPLY, **overrides):
+    s3, ses = relay_clients(original, reply)
+    run(s3, ses, reply_event(**overrides))
+    return ses
+
+
+@pytest.mark.parametrize(
+    "headers, writers",
+    [
+        (["From: Ann Writer <ann@sender.test>"], ["ann@sender.test"]),
+        (
+            ["From: ann@sender.test", "Reply-To: Desk <desk@sender.test>"],
+            ["desk@sender.test"],
+        ),
+        (
+            ['Reply-To: "Writer, Ann" <ann@sender.test>,\r\n bo@sender.test'],
+            ["ann@sender.test", "bo@sender.test"],
+        ),
+        (
+            [f"Reply-To: {SOURCE}, {labelled('x')}, ann@sender.test"],
+            ["ann@sender.test"],
+        ),
+    ],
+)
+def test_a_reply_is_sent_once_to_the_writers_of_the_original(headers, writers):
+    ses = relay(original=message(*headers))
+
+    ses.send_raw_email.assert_called_once()
+    assert ses.send_raw_email.call_args.kwargs["Source"] == SOURCE
+    assert ses.send_raw_email.call_args.kwargs["Destinations"] == writers
+    assert [a.addr_spec for a in parsed(sent_data(ses))["To"].addresses] == writers
+    assert all(not a.display_name for a in parsed(sent_data(ses))["To"].addresses)
+
+
+def test_a_relayed_reply_carries_only_the_rebuilt_headers():
+    result = sent_data(relay())
+
+    assert header_block(result) == (
+        b"From: Example Family <privacy@example.org>\r\n"
+        b"To: ann@sender.test\r\n"
+        b"Subject: Re: Remove\r\n my account\r\n"
+        b"Date: Tue, 29 Dec 2026 12:00:00 +0000\r\n"
+        b"MIME-Version: 1.0\r\n"
+        b'Content-Type: multipart/mixed;\r\n boundary="sep"\r\n'
+        b"Content-Transfer-Encoding: 7bit\r\n"
+        b"In-Reply-To: <original@sender.test>\r\n"
+        b"References: <first@sender.test> <second@sender.test>"
+        b" <original@sender.test>"
+    )
+
+
+def test_a_relayed_header_block_never_names_the_admin():
+    headers = header_block(sent_data(relay()))
+
+    for hidden in (ADMIN.encode(), b"Pat Admin", b"example.net"):
+        assert hidden not in headers
+
+
+@pytest.mark.parametrize("newline", [b"\r\n", b"\n"])
+def test_a_relayed_body_and_line_endings_are_unchanged(newline):
+    result = sent_data(relay(reply=REPLY.replace(b"\r\n", newline)))
+
+    body = BODY.replace(b"\r\n", newline)
+    assert result.endswith(newline + body)
+    header = result[: -len(body)]
+    assert header.count(b"\n") == header.count(newline)
+    if newline == b"\n":
+        assert b"\r" not in result
+
+
+def test_a_relay_logs_message_ids_and_no_address(capsys):
+    relay()
+
+    [line] = capsys.readouterr().out.splitlines()
+    assert line == f"relayed {MESSAGE_ID} to the writer of {ORIGINAL_ID} as sent-1"
+
+
+@pytest.mark.parametrize("threading", [[], ["Message-ID: not-an-id"]])
+def test_an_original_without_a_message_id_adds_no_threading_headers(threading):
+    original = message("From: ann@sender.test", "References: <a@b.test>", *threading)
+
+    result = parsed(sent_data(relay(original=original)))
+
+    assert result["In-Reply-To"] is None
+    assert result["References"] is None
+
+
+def test_only_well_formed_ids_are_threaded():
+    original = message(
+        "From: ann@sender.test",
+        "Message-ID: <original@sender.test>",
+        "References: junk <a b@c.test> <ok@sender.test> <caf\u00e9@c.test> <>",
+    )
+
+    result = header_block(sent_data(relay(original=original)))
+
+    assert result.endswith(b"References: <ok@sender.test> <original@sender.test>")
+
+
+def test_long_references_drop_the_oldest_ids():
+    ids = [f"<{n:03}{'x' * 40}@sender.test>" for n in range(100)]
+    original = message(
+        "From: ann@sender.test",
+        "Message-ID: <original@sender.test>",
+        "References: " + "\r\n ".join(ids),
+    )
+
+    result = header_block(sent_data(relay(original=original)))
+
+    line = result.split(b"\r\n")[-1]
+    assert line.startswith(b"References: ")
+    assert 900 < len(line) <= 998
+    assert line.endswith(f"{ids[-1]} <original@sender.test>".encode())
+    assert ids[0].encode() not in line
+
+
+def test_many_writers_stay_within_the_line_limit():
+    writers = [f"writer{n:02}-{'x' * 40}@sender.test" for n in range(40)]
+    original = message("Reply-To: " + ",\r\n ".join(writers))
+
+    ses = relay(original=original)
+
+    result = sent_data(ses)
+    assert all(len(line) <= 998 for line in header_block(result).split(b"\r\n"))
+    assert [a.addr_spec for a in parsed(result)["To"].addresses] == writers
+
+
+@pytest.mark.parametrize("title", ["Fam\u00edlia Ren\u00e9e", 'The "A, B" Family'])
+def test_the_site_title_yields_one_valid_from_address(title):
+    s3, ses = relay_clients()
+
+    run(s3, ses, reply_event(), site_title=title)
+
+    assert display_name(sent_data(ses)) == title
+    assert header_block(sent_data(ses)).isascii()
+
+
+def test_an_empty_site_title_gives_the_bare_address():
+    s3, ses = relay_clients()
+
+    run(s3, ses, reply_event(), site_title="")
+
+    assert sent_data(ses).startswith(b"From: privacy@example.org\r\n")
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"recipients": ["Privacy+" + ORIGINAL_ID.upper() + "@Example.ORG"]},
+        {"recipients": [SOURCE, labelled(ORIGINAL_ID)]},
+        {"writers": ["Pat Admin <OPS@Example.net>"]},
+    ],
+)
+def test_a_reply_is_recognised(overrides, capsys):
+    relay(**overrides)
+
+    assert capsys.readouterr().out.startswith("relayed ")
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"writers": ["Mallory <mallory@example.net>"]},
+        {"writers": []},
+        {"writers": [ADMIN_FROM, "mallory@sender.test"]},
+        {"writers": [f"{ADMIN}, mallory@sender.test"]},
+        {"dmarc": "FAIL"},
+        {"dmarc": "GRAY"},
+        {"dmarc": "PROCESSING_FAILED"},
+        {"recipients": [SOURCE]},
+        {"recipients": [labelled("short123")]},
+        {"recipients": [labelled("AMAZON_SES_SETUP_NOTIFICATION")]},
+        {"recipients": [labelled(ORIGINAL_ID + ".x")]},
+        {"recipients": [f"privacy+{ORIGINAL_ID}@other.test"]},
+        {"recipients": [f"other+{ORIGINAL_ID}@example.org"]},
+    ],
+)
+def test_other_mail_to_a_labelled_address_is_forwarded(overrides, capsys):
+    s3, ses = relay_clients()
+
+    run(s3, ses, reply_event(**overrides))
+
+    s3.get_object.assert_called_once_with(Bucket=BUCKET, Key=MESSAGE_ID)
+    assert ses.send_raw_email.call_args.kwargs["Destinations"] == [ADMIN]
+    assert parsed(sent_data(ses))["Reply-To"] == labelled(MESSAGE_ID)
+    assert capsys.readouterr().out.startswith("forwarded ")
+
+
+def test_a_reply_to_an_expired_original_is_reported_without_addresses():
+    s3, ses = relay_clients(original=None)
+
+    with pytest.raises(forward.ReplyNotRelayed, match="no longer held") as raised:
+        run(s3, ses, reply_event())
+
+    assert MESSAGE_ID in str(raised.value)
+    assert ORIGINAL_ID in str(raised.value)
+    assert "@" not in str(raised.value)
+    ses.send_raw_email.assert_not_called()
+
+
+def test_another_read_error_propagates_unchanged():
+    s3, ses = relay_clients()
+    s3.get_object.side_effect = AwsError("AccessDenied")
+
+    with pytest.raises(AwsError, match="AccessDenied"):
+        run(s3, ses, reply_event())
+
+    ses.send_raw_email.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        ["Subject: no writer"],
+        ["From: undisclosed"],
+        [f"From: {SOURCE}"],
+        ["From: ann@sender.test", f"Reply-To: {labelled(ORIGINAL_ID)}"],
+        ["From: ren\u00e9e@sender.test"],
+    ],
+)
+def test_an_original_without_a_usable_writer_is_reported(headers):
+    s3, ses = relay_clients(original=message(*headers))
+
+    with pytest.raises(forward.ReplyNotRelayed, match=MESSAGE_ID) as raised:
+        run(s3, ses, reply_event())
+
+    assert "@" not in str(raised.value)
+    ses.send_raw_email.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "verdicts, failed",
+    [({"spam": "FAIL"}, "spamVerdict"), ({"virus": "FAIL"}, "virusVerdict")],
+)
+def test_a_reply_with_a_failed_verdict_is_reported(verdicts, failed):
+    s3, ses = relay_clients()
+
+    with pytest.raises(forward.ReplyNotRelayed, match=failed) as raised:
+        run(s3, ses, reply_event(**verdicts))
+
+    assert MESSAGE_ID in str(raised.value)
+    assert "@" not in str(raised.value)
+    ses.send_raw_email.assert_not_called()
