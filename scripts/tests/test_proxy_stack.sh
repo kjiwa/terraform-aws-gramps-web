@@ -1,10 +1,10 @@
 #!/bin/sh
 # Brings the real build/app/bundle/docker-compose.yml up in Docker, the way
 # CodeDeploy does on an instance, and checks that the proxy stays up: the
-# appspec.yml files are installed by removing and copying, as the agent does, the
-# origin secret maps are rendered by after_install.sh's own function with a
-# 48-character secret (what the module generates), application_start.sh runs
-# for real, and the proxy answers on 443 and on the loopback listener ten
+# appspec.yml files are installed by removing and copying, as the agent does,
+# after_install.sh's own functions install the proxy's configuration and render
+# the origin secret maps with a 48-character secret (what the module generates),
+# application_start.sh runs for real, and the proxy answers on 443 and on the loopback listener ten
 # seconds later. Then the maps change (enforce mode, a new secret, an extra),
 # the proxy is recreated, and the same holds. Without a recreate, the running
 # containers read what is on the host however it was written: a changed bundle
@@ -146,8 +146,22 @@ open(path, "w").write(s)
 PY
 }
 
-# install_revision DIR: DIR's files as the CodeDeploy agent installs them: each
-# appspec.yml `files` entry is removed and copied, so it gets a new inode.
+# install_proxy DIR: after_install.sh's install_proxy_config from the revision in
+# DIR, under the umask the hook runs it with.
+install_proxy() {
+  _install_proxy_fn="$(hook_function install_proxy_config)"
+  sh -c "set -eu
+umask 077
+log() { :; }
+BUNDLE_ROOT='$1'
+COMPOSE_DIR='$WORK'
+$_install_proxy_fn
+install_proxy_config"
+}
+
+# install_revision DIR: DIR's files as an instance gets them: the CodeDeploy
+# agent removes and copies each appspec.yml `files` entry, so it gets a new
+# inode, and the hook installs the proxy's configuration.
 install_revision() {
   _install_revision_entries="$(awk '
     /^[^ ]/ { in_files = ($1 == "files:") }
@@ -163,6 +177,7 @@ install_revision() {
 $_install_revision_entries
 EOF
   localize_compose
+  install_proxy "$1"
 }
 
 # new_revision DIR: a copy of the bundle whose nginx.conf adds a response header,
@@ -357,7 +372,7 @@ check_changed_bundle() {
 
 # check_removed_maps OLD_SECRET NEW_SECRET: maps written as new files.
 check_removed_maps() {
-  rm "${WORK:?}/origin-secret.map" "${WORK:?}/origin-enforce.map" "${WORK:?}/activity.map"
+  rm "${WORK:?}/proxy/origin-secret.map" "${WORK:?}/proxy/origin-enforce.map" "${WORK:?}/proxy/activity.map"
   render enforce "$2" ""
   render_activity on
   start_stack
@@ -439,23 +454,23 @@ main() {
   _main_id="$(proxy_id)"
   cp "$WORK/docker-compose.yml" "$WORK/docker-compose.yml.good"
   change_proxy_service
-  cp "$WORK/origin-secret.map" "$WORK/origin-secret.map.good"
-  printf '"broken" 1\ndefault 0;\n' >"$WORK/origin-secret.map"
+  cp "$WORK/proxy/origin-secret.map" "$WORK/proxy/origin-secret.map.good"
+  printf '"broken" 1\ndefault 0;\n' >"$WORK/proxy/origin-secret.map"
   assert_eq "an invalid map fails the deploy" "1" "$(run_start)"
   assert_eq "the pre-flight error is in the deploy output" "yes" "$(grep -q 'emerg' "$WORK/start.log" && echo yes || echo no)"
   assert_eq "an invalid map: the same proxy container" "$_main_id" "$(proxy_id)"
   assert_eq "an invalid map: it still serves the previous secret" "200" "$(status -H "X-Origin-Verify: $SECRET_B" "https://127.0.0.1:$PORT_TLS/")"
-  cp "$WORK/origin-secret.map.good" "$WORK/origin-secret.map"
+  cp "$WORK/proxy/origin-secret.map.good" "$WORK/proxy/origin-secret.map"
 
   # 6. The v1.8.0 failure: a nginx.conf without map_hash_bucket_size, with the
   # real 48-character secret, fails the pre-flight, not the running proxy.
-  cp "$WORK/nginx.conf" "$WORK/nginx.conf.good"
-  grep -v '^map_hash_bucket_size' "$WORK/nginx.conf.good" >"$WORK/nginx.conf"
+  cp "$WORK/proxy/conf.d/default.conf" "$WORK/nginx.conf.good"
+  grep -v '^map_hash_bucket_size' "$WORK/nginx.conf.good" >"$WORK/proxy/conf.d/default.conf"
   assert_eq "a config that cannot hash the secret fails the deploy" "1" "$(run_start)"
   assert_eq "the nginx error names the hash bucket" "yes" "$(grep -q 'map_hash_bucket_size' "$WORK/start.log" && echo yes || echo no)"
   assert_eq "the same proxy container is still running" "$_main_id" "$(proxy_id)"
   assert_eq "and still answers on 443" "200" "$(status -H "X-Origin-Verify: $SECRET_B" "https://127.0.0.1:$PORT_TLS/")"
-  cp "$WORK/nginx.conf.good" "$WORK/nginx.conf"
+  cp "$WORK/nginx.conf.good" "$WORK/proxy/conf.d/default.conf"
   cp "$WORK/docker-compose.yml.good" "$WORK/docker-compose.yml"
   finish
 }

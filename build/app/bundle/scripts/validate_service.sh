@@ -66,14 +66,14 @@ invalidate_cache() {
 # Enforcing: exactly 403 without the header, anything else with the current
 # secret. Logging: never 403. A status of 000 means no TLS handshake.
 check_origin_secret() {
-  _check_origin_secret_map="$COMPOSE_DIR/origin-secret.map"
-  [ -f "$_check_origin_secret_map" ] && [ -f "$COMPOSE_DIR/origin-enforce.map" ] || return 1
+  _check_origin_secret_map="$COMPOSE_DIR/proxy/origin-secret.map"
+  [ -f "$_check_origin_secret_map" ] && [ -f "$COMPOSE_DIR/proxy/origin-enforce.map" ] || return 1
   _check_origin_secret_value="$(sed -n 's/^"\(.*\)" 1;$/\1/p' "$_check_origin_secret_map" | head -n 1)"
   _check_origin_secret_bare="$(curl -o /dev/null -s -w '%{http_code}' --max-time 5 -k "$TLS_URL" || echo 000)"
   _check_origin_secret_sent="$(curl -o /dev/null -s -w '%{http_code}' --max-time 5 -k \
     -H "X-Origin-Verify: $_check_origin_secret_value" "$TLS_URL" || echo 000)"
   [ "$_check_origin_secret_bare" != 000 ] && [ "$_check_origin_secret_sent" != 000 ] || return 1
-  if grep -q '^default 1;$' "$COMPOSE_DIR/origin-enforce.map"; then
+  if grep -q '^default 1;$' "$COMPOSE_DIR/proxy/origin-enforce.map"; then
     [ "$_check_origin_secret_bare" = 403 ] && [ "$_check_origin_secret_sent" != 403 ]
   else
     [ "$_check_origin_secret_bare" != 403 ] && [ "$_check_origin_secret_sent" != 403 ]

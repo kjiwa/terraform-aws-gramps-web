@@ -16,6 +16,7 @@ readonly HOOK="$TESTS_DIR/../../build/app/bundle/scripts/after_install.sh"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/gramps-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$WORK/proxy"
 
 # render CODE: runs render_user_activity with ssm_optional defined by CODE.
 render() {
@@ -31,14 +32,9 @@ render_user_activity"
 
 # render_value VALUE: the map rendered for the parameter value VALUE.
 render_value() {
-  rm -f "$WORK/activity.map"
+  rm -f "$WORK/proxy/activity.map"
   render "ssm_optional() { printf '%s' '$1'; }" >/dev/null 2>&1 || true
-  cat "$WORK/activity.map" 2>/dev/null || true
-}
-
-inode() {
-  # shellcheck disable=SC2012 # the name is fixed
-  ls -i "$WORK/activity.map" 2>/dev/null | awk '{ print $1 }'
+  cat "$WORK/proxy/activity.map" 2>/dev/null || true
 }
 
 main() {
@@ -49,12 +45,7 @@ main() {
 
   # shellcheck disable=SC2016 # the stub body is code for the child shell
   render 'ssm_optional() { [ "$1" = /gramps-web/prod/user-activity ] && echo on; }' >/dev/null 2>&1 || true
-  assert_eq "the parameter sits beside the frontend config" "default 1;" "$(cat "$WORK/activity.map" 2>/dev/null || true)"
-
-  _main_inode="$(inode)"
-  render 'ssm_optional() { :; }' >/dev/null 2>&1 || true
-  assert_eq "a re-render keeps the inode: the proxy's single-file bind mount follows it" \
-    "${_main_inode:-missing}" "$(inode)"
+  assert_eq "the parameter sits beside the frontend config" "default 1;" "$(cat "$WORK/proxy/activity.map" 2>/dev/null || true)"
 
   assert_status "a failed read fails the deploy" 1 render 'ssm_optional() { return 1; }'
   assert_eq "after_install renders the switch" "1" "$(grep -c '^  render_user_activity$' "$HOOK" || true)"

@@ -17,7 +17,7 @@ readonly BUNDLE="$TESTS_DIR/../../build/app/bundle/scripts"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/gramps-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
-mkdir -p "$WORK/bin" "$WORK/compose"
+mkdir -p "$WORK/bin" "$WORK/compose/proxy"
 STUB_LOG="$WORK/calls.log"
 export STUB_LOG
 
@@ -83,7 +83,7 @@ render_origin_secret"
 }
 
 # run_validate [VAR=value...]: runs validate_service.sh against the stubs, with
-# the proxy's rendered files in the compose dir.
+# the proxy's rendered files in its directory.
 run_validate() {
   : >"$STUB_LOG"
   printf 'REGION=us-east-1\nCELERY_REGION=us-east-1\nSSM_RUNTIME_PARAM=/p/a\nSSM_FLASK_SECRET_PARAM=/p/b\nSSM_SMTP_PASSWORD_PARAM=/p/c\nSSM_FRONTEND_CONFIG_PARAM=/p/d\nGRAMPS_DATA_ROOT=/d\nCOMPOSE_DIR=%s\n' "$WORK/compose" >"$WORK/instance.env"
@@ -93,8 +93,8 @@ run_validate() {
 
 # write_proxy_files MODE: the files after_install renders ("1" enforces).
 write_proxy_files() {
-  printf '"s3cret" 1;\n"older" 1;\ndefault 0;\n' >"$WORK/compose/origin-secret.map"
-  printf 'default %s;\n' "$1" >"$WORK/compose/origin-enforce.map"
+  printf '"s3cret" 1;\n"older" 1;\ndefault 0;\n' >"$WORK/compose/proxy/origin-secret.map"
+  printf 'default %s;\n' "$1" >"$WORK/compose/proxy/origin-enforce.map"
 }
 
 main() {
@@ -102,10 +102,10 @@ main() {
   render 'ssm_value() { [ "$1" = /gramps-web/prod/origin-secret ] && echo s3cret; }
 ssm_optional() { :; }'
   assert_eq "current secret alone, no mode parameter: accepted, log mode" '"s3cret" 1;
-default 0;' "$(cat "$WORK/compose/origin-secret.map")"
-  assert_eq "no mode parameter means log, never enforce" "default 0;" "$(cat "$WORK/compose/origin-enforce.map")"
+default 0;' "$(cat "$WORK/compose/proxy/origin-secret.map")"
+  assert_eq "no mode parameter means log, never enforce" "default 0;" "$(cat "$WORK/compose/proxy/origin-enforce.map")"
   assert_eq "the files are private to their owner" "600 600" \
-    "$(for f in origin-secret.map origin-enforce.map; do stat -c %a "$WORK/compose/$f" 2>/dev/null || stat -f %Lp "$WORK/compose/$f"; done | tr '\n' ' ' | sed 's/ $//')"
+    "$(for f in origin-secret.map origin-enforce.map; do stat -c %a "$WORK/compose/proxy/$f" 2>/dev/null || stat -f %Lp "$WORK/compose/proxy/$f"; done | tr '\n' ' ' | sed 's/ $//')"
 
   # shellcheck disable=SC2016
   render 'ssm_value() { echo s3cret; }
@@ -113,22 +113,13 @@ ssm_optional() { case "$1" in */origin-secret-extra) echo "older,oldest" ;; */or
   assert_eq "extras are accepted beside the current secret" '"s3cret" 1;
 "older" 1;
 "oldest" 1;
-default 0;' "$(cat "$WORK/compose/origin-secret.map")"
-  assert_eq "mode enforce renders default 1" "default 1;" "$(cat "$WORK/compose/origin-enforce.map")"
+default 0;' "$(cat "$WORK/compose/proxy/origin-secret.map")"
+  assert_eq "mode enforce renders default 1" "default 1;" "$(cat "$WORK/compose/proxy/origin-enforce.map")"
 
-  # shellcheck disable=SC2012 # the name is fixed
-  _main_inode="$(ls -i "$WORK/compose/origin-secret.map" | cut -d' ' -f1)"
-  # shellcheck disable=SC2016
-  render 'ssm_value() { echo changed; }
-ssm_optional() { :; }'
-  # shellcheck disable=SC2012 # the name is fixed
-  assert_eq "a re-render keeps the inode: the proxy's single-file bind mount follows it" "$_main_inode" \
-    "$(ls -i "$WORK/compose/origin-secret.map" | cut -d' ' -f1)"
-
-  rm -f "$WORK/compose/origin-secret.map"
+  rm -f "$WORK/compose/proxy/origin-secret.map"
   assert_status "a missing current secret fails the deploy" 1 render 'ssm_value() { return 1; }
 ssm_optional() { :; }'
-  assert_eq "and leaves no map behind" "no" "$([ -e "$WORK/compose/origin-secret.map" ] && echo yes || echo no)"
+  assert_eq "and leaves no map behind" "no" "$([ -e "$WORK/compose/proxy/origin-secret.map" ] && echo yes || echo no)"
 
   write_proxy_files 1
   assert_eq "validate, enforce: no header 403, header served" "status 0" \
@@ -164,7 +155,7 @@ ssm_optional() { :; }'
   }
   last_line() { printf '%s\n' "$1" | tail -n 1; }
   has_line() { printf '%s\n' "$1" | grep -c -e "$2" || true; }
-  _mounts="-v $WORK/compose/nginx-main.conf:/etc/nginx/nginx.conf:ro -v $WORK/compose/nginx.conf:/etc/nginx/conf.d/default.conf:ro -v $WORK/compose/activity.js:/etc/nginx/activity.js:ro -v $WORK/compose/activity.map:/etc/nginx/activity.map:ro -v $WORK/compose/origin-secret.map:/etc/nginx/origin-secret.map:ro -v $WORK/compose/origin-enforce.map:/etc/nginx/origin-enforce.map:ro -v /etc/gramps/tls:/etc/gramps/tls:ro -v /var/log/gramps:/var/log/gramps"
+  _mounts="-v $WORK/compose/proxy:/etc/nginx:ro -v /etc/gramps/tls:/etc/gramps/tls:ro -v /var/log/gramps:/var/log/gramps"
 
   _start_out="$(run_start A=1)"
   assert_eq "application_start: check the config in a throwaway container, up, wait, test, reload" \
