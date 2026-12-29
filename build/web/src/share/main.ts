@@ -29,6 +29,9 @@ async function load(url: string): Promise<File | null> {
 }
 
 function start(): void {
+  // Another emailed link in this tab changes only the fragment; a reload drops the old post,
+  // its photo and any load still in flight.
+  window.addEventListener('hashchange', () => location.reload());
   const post = parseFragment(location.hash);
   if (!post.text) {
     show('no-post');

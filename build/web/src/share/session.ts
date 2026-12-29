@@ -2,12 +2,13 @@
 
 export class SignedOut extends Error {}
 
-async function requestAccessToken(): Promise<string> {
+async function requestAccessToken(signal?: AbortSignal): Promise<string> {
   const refresh = localStorage.getItem('refresh_token');
   if (!refresh) throw new SignedOut();
   const response = await fetch('/api/token/refresh/', {
     method: 'POST',
     headers: { Authorization: `Bearer ${refresh}`, Accept: 'application/json' },
+    signal,
   });
   if (!response.ok) throw new SignedOut();
   const { access_token: access } = (await response.json()) as { access_token?: string };
@@ -20,10 +21,11 @@ async function requestAccessToken(): Promise<string> {
 // one in-flight refresh.
 let inFlight: Promise<string> | null = null;
 
-function refreshAccessToken(): Promise<string> {
-  inFlight ??= requestAccessToken()
-    .catch(() => {
-      throw new SignedOut();
+function refreshAccessToken(signal?: AbortSignal): Promise<string> {
+  inFlight ??= requestAccessToken(signal)
+    .catch((error: unknown) => {
+      // A refresh that was given up on says nothing about the sign-in.
+      throw signal?.aborted ? error : new SignedOut();
     })
     .finally(() => {
       inFlight = null;
@@ -31,14 +33,14 @@ function refreshAccessToken(): Promise<string> {
   return inFlight;
 }
 
-const get = (url: string, token: string) =>
-  fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+const get = (url: string, token: string, signal?: AbortSignal) =>
+  fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal });
 
 /** Fetches with the access token, refreshing it once if it is missing or refused. */
-export async function authorizedFetch(url: string): Promise<Response> {
+export async function authorizedFetch(url: string, signal?: AbortSignal): Promise<Response> {
   const access = localStorage.getItem('access_token');
-  if (!access) return get(url, await refreshAccessToken());
-  const response = await get(url, access);
+  if (!access) return get(url, await refreshAccessToken(signal), signal);
+  const response = await get(url, access, signal);
   if (response.status !== 401 && response.status !== 422) return response;
-  return get(url, await refreshAccessToken());
+  return get(url, await refreshAccessToken(signal), signal);
 }

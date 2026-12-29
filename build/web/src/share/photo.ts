@@ -2,6 +2,7 @@
 import { authorizedFetch } from './session.ts';
 
 const QUALITY = 0.9;
+const LIMIT_MS = 30_000;
 
 async function toJpeg(image: Blob): Promise<Blob> {
   const bitmap = await createImageBitmap(image);
@@ -24,9 +25,20 @@ async function toJpeg(image: Blob): Promise<Blob> {
   );
 }
 
-export async function loadPhoto(url: string): Promise<File> {
-  const response = await authorizedFetch(url);
-  if (!response.ok) throw new Error(`Photo: HTTP ${response.status}`);
-  const jpeg = await toJpeg(await response.blob());
+/** The photo's bytes, or a failure once the limit passes, a token refresh included. */
+async function download(url: string, limitMs: number): Promise<Blob> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), limitMs);
+  try {
+    const response = await authorizedFetch(url, controller.signal);
+    if (!response.ok) throw new Error(`Photo: HTTP ${response.status}`);
+    return await response.blob();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function loadPhoto(url: string, limitMs = LIMIT_MS): Promise<File> {
+  const jpeg = await toJpeg(await download(url, limitMs));
   return new File([jpeg], 'photo.jpg', { type: 'image/jpeg' });
 }

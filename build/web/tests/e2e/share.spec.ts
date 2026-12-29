@@ -202,6 +202,38 @@ for (const [name, first] of [
   });
 }
 
+test('gives up on a photo that never arrives, and tries again', async ({ page }) => {
+  await device(page);
+  await page.clock.install();
+  let answered = false;
+  const requests = await serve(page, (route) => (answered ? photo(route) : undefined));
+  await page.goto(LINK);
+  await expect.poll(() => requests).toEqual([PHOTO_PATH]);
+  await page.clock.fastForward(30_000);
+  await expect(page.getByText('The photo did not load.')).toBeVisible();
+  answered = true;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(image(page)).toBeVisible();
+});
+
+test('renders the next link opened in the same tab', async ({ page }) => {
+  await device(page);
+  const requests = await serve(page);
+  await page.goto(`${ORIGIN}/_share/#m=abc123`);
+  await expect(page.locator('#empty')).toBeVisible();
+  await page.goto(LINK);
+  await expect(image(page)).toBeVisible();
+  const next = 'Birthdays, 10 to 16 January';
+  await page.goto(`${ORIGIN}/_share/#m=def456&t=${encodeURIComponent(next)}`);
+  await expect(page.locator('#post')).toHaveText(next);
+  await expect(image(page)).toBeVisible();
+  await share(page).click();
+  await expect
+    .poll(() => shared(page))
+    .toEqual([{ keys: ['files', 'text'], text: next, file: JPEG }]);
+  expect(requests).toEqual([PHOTO_PATH, '/api/media/def456/thumbnail/1600']);
+});
+
 test('keeps everything in place while the photo arrives', async ({ page }) => {
   await device(page);
   let release = () => {};
