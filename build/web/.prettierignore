@@ -1,6 +1,7 @@
 dist/
 node_modules/
 pages/errors/generated/
+pages/privacy/generated/
 src/generated/
 test-results/
 playwright-report/

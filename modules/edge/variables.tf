@@ -29,6 +29,12 @@ variable "zone_ids" {
   type        = map(string)
 }
 
+variable "privacy_page" {
+  description = "Whether /_privacy and /_privacy/ serve the privacy page from the error-pages bucket (key _privacy/index.html, published by build/web/publish.sh)."
+  type        = bool
+  default     = false
+}
+
 variable "additional_origins" {
   description = "Extra CloudFront origins on the primary distribution, keyed by origin ID, for serving content beside the app. domain_name is the origin hostname (for S3, the bucket regional domain name); origin_access_control_id is optional. Referenced by additional_cache_behaviors. The caller owns the origin's access policy; scope it to the primary_distribution_arn output."
   type = map(object({
@@ -39,7 +45,7 @@ variable "additional_origins" {
 }
 
 variable "additional_cache_behaviors" {
-  description = "Extra ordered cache behaviors on the primary distribution, matched in list order before the status behaviors and so must not overlap /_errors/*, /_status*, or the static-asset patterns. target_origin_id names an additional_origins key. Defaults serve GET and HEAD with the managed CachingOptimized policy and no origin request policy (forwarding Host to an OAC origin breaks SigV4); function_associations attaches CloudFront functions (event_type, function_arn). Behaviors are HTTPS-only and compressed."
+  description = "Extra ordered cache behaviors on the primary distribution, matched in list order before the status behaviors and so must not overlap /_errors/*, /_privacy*, /_status*, or the static-asset patterns. target_origin_id names an additional_origins key. Defaults serve GET and HEAD with the managed CachingOptimized policy and no origin request policy (forwarding Host to an OAC origin breaks SigV4); function_associations attaches CloudFront functions (event_type, function_arn). Behaviors are HTTPS-only and compressed."
   type = list(object({
     path_pattern             = string
     target_origin_id         = string

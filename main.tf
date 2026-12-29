@@ -91,6 +91,7 @@ module "edge" {
   origin_secret    = module.compute.origin_secret
   zone_ids         = local.zone_ids
 
+  privacy_page     = var.privacy_contact_email != ""
   status_origins   = var.status.enabled ? module.status[0].origins : []
   status_behaviors = var.status.enabled ? module.status[0].behaviors : []
 
@@ -139,7 +140,7 @@ module "status" {
   gramps_web_version     = var.gramps.version
   monthly_budget_usd     = var.monthly_budget_usd
   cost_enabled           = var.status.cost
-  oidc_providers         = [for name, provider in var.oidc : name if provider != null]
+  oidc_providers         = local.oidc_providers
   host_metrics_enabled   = var.status.host_metrics
   volume_metrics_enabled = var.status.volume_metrics
   public_reliability     = var.status.public_reliability
@@ -160,9 +161,9 @@ resource "aws_codeconnections_connection" "github" {
   provider_type = "GitHub"
 }
 
-# First-party frontend (build/web): the error pages. Unconditional, unlike
-# status above: the error pages exist regardless of which optional features
-# are on.
+# First-party frontend (build/web): the error pages and the privacy page.
+# Unconditional, unlike status above: the error pages exist regardless of
+# which optional features are on.
 module "web_build" {
   source = "./modules/web-build"
 
@@ -171,6 +172,10 @@ module "web_build" {
   connection_arn     = aws_codeconnections_connection.github.arn
   site_title         = local.site_title
   status_public_page = var.status.enabled && var.status.public_reliability
+  primary_domain     = var.primary_domain
+  privacy_contact    = var.privacy_contact_email
+  oidc_providers     = local.oidc_providers
+  user_activity      = var.status.user_activity
   errors_bucket_name = module.edge.errors_bucket_name
   errors_bucket_arn  = module.edge.errors_bucket_arn
   distribution_id    = module.edge.primary_distribution_id

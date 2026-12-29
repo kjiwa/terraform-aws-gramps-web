@@ -73,6 +73,11 @@ output "oidc_callback_urls" {
   value       = { for name in ["google", "microsoft"] : name => "https://${var.primary_domain}/api/oidc/callback/${name}" }
 }
 
+output "privacy_url" {
+  description = "URL of the public privacy page (var.privacy_contact_email), or null when it is off. The privacy policy link to enter for a sign-in provider's client."
+  value       = var.privacy_contact_email != "" ? "https://${var.primary_domain}/_privacy/" : null
+}
+
 output "ami_build_project" {
   description = "AMI CodeBuild project name. Trigger with: aws codebuild start-build --project-name <this>."
   value       = module.ami_build.project_name

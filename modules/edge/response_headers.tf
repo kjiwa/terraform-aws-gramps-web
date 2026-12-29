@@ -4,6 +4,9 @@
 # scripts, styles or map tiles; override = false lets an origin CSP win.
 # HSTS omits includeSubdomains and preload: they bind every subdomain of the
 # apex, which this module does not own.
+# X-Robots-Tag keeps the site out of search results. Nothing serves a
+# robots.txt disallow: a crawler that may not fetch a page never sees its
+# noindex, and a disallowed URL can still be listed.
 resource "aws_cloudfront_response_headers_policy" "security" {
   name    = "gramps-web-security-headers"
   comment = "HSTS, nosniff, referrer policy and frame-ancestors for gramps-web (${var.primary_domain})."
@@ -33,6 +36,14 @@ resource "aws_cloudfront_response_headers_policy" "security" {
     content_security_policy {
       content_security_policy = "frame-ancestors 'self'"
       override                = false
+    }
+  }
+
+  custom_headers_config {
+    items {
+      header   = "X-Robots-Tag"
+      value    = "noindex"
+      override = true
     }
   }
 }

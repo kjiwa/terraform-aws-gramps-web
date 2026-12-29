@@ -19,6 +19,26 @@ variable "status_public_page" {
   type        = bool
 }
 
+variable "primary_domain" {
+  description = "Apex domain serving the site, printed on the privacy page as PRIMARY_DOMAIN."
+  type        = string
+}
+
+variable "privacy_contact" {
+  description = "Address printed on the privacy page as PRIVACY_CONTACT_EMAIL; empty builds and publishes no page (build/web/publish.sh)."
+  type        = string
+}
+
+variable "oidc_providers" {
+  description = "Names of the sign-in providers that are on; the privacy page names them, from OIDC_PROVIDERS."
+  type        = list(string)
+}
+
+variable "user_activity" {
+  description = "Whether the proxy keeps the activity log; the privacy page says so, from USER_ACTIVITY."
+  type        = bool
+}
+
 variable "errors_bucket_name" {
   description = "Name of the error-pages S3 bucket to publish to (module.edge's errors_bucket_name output)."
   type        = string

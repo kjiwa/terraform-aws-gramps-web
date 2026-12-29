@@ -7,17 +7,14 @@
  * See pages/errors/shell.html for why this tag precedes the stylesheet
  * link in document order.
  */
-import { isDark, themeMode } from '../shared/theme';
+import { applyTheme } from '../shared/apply-theme';
 import { contextLine } from './context';
 
 const CONTEXT_TIMEOUT_MS = 4000;
 
 // Runs synchronously, at module top level, before the stylesheet below this
 // script tag is parsed.
-document.documentElement.setAttribute(
-  'data-theme',
-  isDark(themeMode(), window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light',
-);
+applyTheme();
 
 /**
  * Progressive enhancement: any failure (network, timeout, non-200, non-JSON,

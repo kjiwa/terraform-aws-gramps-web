@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build:error": "for c in 502 503 504; do GW_ERROR_CODE=$c vite build --config vite.config.error.ts || exit 1; done",
+    "build:privacy": "vite build --config vite.config.privacy.ts",
     "build": "npm run build:error",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

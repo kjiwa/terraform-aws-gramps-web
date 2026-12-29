@@ -1,3 +1,4 @@
+import { HEADER } from '../shared/chrome.ts';
 import { escapeHtml } from '../shared/html.ts';
 import type { ErrorPageCopy } from './pages.ts';
 
@@ -17,6 +18,7 @@ export function renderErrorPage(
   statusPublicPage: boolean,
 ): string {
   return shell
+    .replaceAll('__GW_HEADER__', HEADER)
     .replaceAll('__GW_CONTEXT__', statusPublicPage ? CONTEXT_LINE : '')
     .replaceAll('__GW_STATUS_LINK__', statusPublicPage ? STATUS_LINK : '')
     .replaceAll('__GW_TITLE__', escapeHtml(title))

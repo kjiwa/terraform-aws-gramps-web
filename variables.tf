@@ -341,6 +341,16 @@ variable "oidc" {
   }
 }
 
+variable "privacy_contact_email" {
+  description = "Address printed on the public privacy page at /_privacy/ (string), or empty to serve no page. The page states what sign-in shares and how to ask for removal, and is the privacy link a Google sign-in client needs before it can be published. It is readable signed out, so use an address meant to be public. Takes effect at the next scripts/deploy.sh web."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.privacy_contact_email == "" || can(regex("^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$", var.privacy_contact_email))
+    error_message = "privacy_contact_email must be empty or a valid email address, because the page links it as a mailto address."
+  }
+}
+
 variable "frontend" {
   description = "Gramps Web browser config, window.grampsjsConfig (object). Empty strings keep the upstream default and omit the key. The map style fields are MapLibre style URLs for the light map, dark map and OpenHistoricalMap overlay."
   type = object({

@@ -46,6 +46,8 @@ locals {
 
   site_title = var.site_title != "" ? var.site_title : var.primary_domain
 
+  oidc_providers = [for name, provider in var.oidc : name if provider != null]
+
   # Addons baked into the image: the configured list, plus FilterRules when
   # the AI assistant is on (the chat warns when that plugin is absent, so it
   # is effectively a dependency of the feature, not a user choice).
