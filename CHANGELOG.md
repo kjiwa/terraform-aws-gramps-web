@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.19.1] - 2026-12-29
+
+### Fixed
+
+- A deploy that changed the proxy's `nginx.conf`, `nginx-main.conf` or `activity.js` did not reach a running proxy, which kept the files it started with until the instance was replaced. The proxy mounted each as a single file, which stays bound to the file the container started with, and CodeDeploy removes and recreates the files it installs, so the reload read the old ones. On an instance launched before v1.16.0 the proxy therefore logs no provider sign-in for the Activity card, and its container log holds each provider callback's query string, authorization code included. The deploy now fills one directory, `proxy/` beside the compose file, that the proxy mounts as its `/etc/nginx`; the origin secret maps and the activity switch are rendered there too. The proxy test rewrote files in place, so it never saw this.
+
+### Upgrade
+
+- Move the module ref to `v1.19.1`; `source_branch` stays `release-1.19`, which moves with the tag. `terraform init`, apply, then deploy. No Terraform resource changes: the fix is in the deploy bundle and takes effect at the deploy, which recreates the proxy once and with it drops the old container's log.
+
 ## [1.19.0] - 2026-12-28
 
 ### Changed

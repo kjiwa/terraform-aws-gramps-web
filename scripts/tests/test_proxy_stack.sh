@@ -1,11 +1,15 @@
 #!/bin/sh
 # Brings the real build/app/bundle/docker-compose.yml up in Docker, the way
 # CodeDeploy does on an instance, and checks that the proxy stays up: the
-# origin secret maps are rendered by after_install.sh's own function with a
-# 48-character secret (what the module generates), application_start.sh runs
-# for real, and the proxy answers on 443 and on the loopback listener ten
+# appspec.yml files are installed by removing and copying, as the agent does,
+# after_install.sh's own functions install the proxy's configuration and render
+# the origin secret maps with a 48-character secret (what the module generates),
+# application_start.sh runs for real, and the proxy answers on 443 and on the loopback listener ten
 # seconds later. Then the maps change (enforce mode, a new secret, an extra),
-# the proxy is recreated, and the same holds. The activity switch is rendered by
+# the proxy is recreated, and the same holds. Without a recreate, the running
+# containers read what is on the host however it was written: a changed bundle
+# deployed over the old one, maps removed and rendered again, a certificate
+# moved into place, a rewritten config.js. The activity switch is rendered by
 # the same hook and takes effect on the running proxy. A provider secret written
 # by the same hook reaches the app's environment unchanged. Only the host ports, the
 # TLS and activity log directories and the app image (a stand-in that answers on
@@ -34,8 +38,9 @@ random_alnum() {
 }
 SECRET_A="$(random_alnum 48)"
 SECRET_B="$(random_alnum 48)"
+SECRET_C="$(random_alnum 48)"
 EXTRA="$(random_alnum 64)"
-readonly SECRET_A SECRET_B EXTRA
+readonly SECRET_A SECRET_B SECRET_C EXTRA
 # Every character Compose would rewrite in an unquoted env_file value.
 # shellcheck disable=SC2016 # the expressions are the test data
 readonly OIDC_SECRET='p$q${HOME} #r"s'
@@ -54,9 +59,14 @@ proxy_image() {
   awk '$1 == "proxy:" { in_svc = 1 } in_svc && $1 == "image:" { print $2; exit }' "$BUNDLE/docker-compose.yml"
 }
 
+# hook_function NAME: the source of one after_install.sh function.
+hook_function() {
+  awk -v head="$1() {" '$0 == head { p = 1 } p { print } p && /^}/ { exit }' "$BUNDLE/scripts/after_install.sh"
+}
+
 # render_activity VALUE: after_install.sh's render_user_activity, with SSM stubbed.
 render_activity() {
-  _render_activity_fn="$(awk '/^render_user_activity\(\) \{/ { p = 1 } p { print } p && /^}/ { exit }' "$BUNDLE/scripts/after_install.sh")"
+  _render_activity_fn="$(hook_function render_user_activity)"
   sh -c "set -eu
 log() { :; }
 COMPOSE_DIR='$WORK'
@@ -69,7 +79,7 @@ render_user_activity"
 # render_oidc_secret: after_install.sh's write_oidc_secrets for one provider,
 # with SSM stubbed to return OIDC_SECRET.
 render_oidc_secret() {
-  _render_oidc_secret_fn="$(awk '/^write_oidc_secrets\(\) \{/ { p = 1 } p { print } p && /^}/ { exit }' "$BUNDLE/scripts/after_install.sh")"
+  _render_oidc_secret_fn="$(hook_function write_oidc_secrets)"
   printf 'GRAMPSWEB_OIDC_GOOGLE_CLIENT_ID="id"\n' >"$WORK/app.env"
   STUB_SECRET="$OIDC_SECRET" sh -c "set -eu
 log() { :; }
@@ -98,7 +108,7 @@ token_refresh() {
 
 # render MODE SECRET EXTRA: after_install.sh's render_origin_secret, with SSM stubbed.
 render() {
-  _render_fn="$(awk '/^render_origin_secret\(\) \{/ { p = 1 } p { print } p && /^}/ { exit }' "$BUNDLE/scripts/after_install.sh")"
+  _render_fn="$(hook_function render_origin_secret)"
   sh -c "set -eu
 log() { :; }
 COMPOSE_DIR='$WORK'
@@ -109,23 +119,97 @@ $_render_fn
 render_origin_secret"
 }
 
-setup() {
-  mkdir -p "$WORK/tls" "$WORK/data" "$WORK/log"
-  for _d in db users secret index cache backups tmp; do mkdir -p "$WORK/data/$_d"; done
-  openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=origin.example.org -days 1 \
-    -keyout "$WORK/tls/privkey.pem" -out "$WORK/tls/fullchain.pem" 2>/dev/null
-  cp "$BUNDLE/nginx.conf" "$BUNDLE/nginx-main.conf" "$BUNDLE/activity.js" "$WORK/"
-  python3 - "$BUNDLE/docker-compose.yml" "$WORK" "$PORT_TLS" "$PORT_LOOP" <<'PY'
+# render_config VALUE: after_install.sh's render_frontend_config, with SSM stubbed.
+render_config() {
+  _render_config_fn="$(hook_function render_frontend_config)"
+  STUB_CONFIG="$1" sh -c "set -eu
+log() { :; }
+COMPOSE_DIR='$WORK'
+SSM_FRONTEND_CONFIG_PARAM=/gramps-web/prod/frontend-config
+ssm_value() { printf '%s\n' \"\$STUB_CONFIG\"; }
+$_render_config_fn
+render_frontend_config"
+}
+
+# localize_compose: the installed compose file with this run's ports and paths.
+localize_compose() {
+  python3 - "$WORK/docker-compose.yml" "$WORK" "$PORT_TLS" "$PORT_LOOP" <<'PY'
 import sys
-src, work, tls, loop = sys.argv[1:]
-s = open(src).read()
+path, work, tls, loop = sys.argv[1:]
+s = open(path).read()
 for old, new in (('"443:443"', f'"{tls}:443"'), ('"127.0.0.1:80:8080"', f'"127.0.0.1:{loop}:8080"'),
                  ("/etc/gramps/tls:/etc/gramps/tls:ro", f"{work}/tls:/etc/gramps/tls:ro"),
                  ("/var/log/gramps:/var/log/gramps", f"{work}/log:/var/log/gramps")):
     assert old in s, old
     s = s.replace(old, new)
-open(work + "/docker-compose.yml", "w").write(s)
+open(path, "w").write(s)
 PY
+}
+
+# install_proxy DIR: after_install.sh's install_proxy_config from the revision in
+# DIR, under the umask the hook runs it with.
+install_proxy() {
+  _install_proxy_fn="$(hook_function install_proxy_config)"
+  sh -c "set -eu
+umask 077
+log() { :; }
+BUNDLE_ROOT='$1'
+COMPOSE_DIR='$WORK'
+$_install_proxy_fn
+install_proxy_config"
+}
+
+# install_revision DIR: DIR's files as an instance gets them: the CodeDeploy
+# agent removes and copies each appspec.yml `files` entry, so it gets a new
+# inode, and the hook installs the proxy's configuration.
+install_revision() {
+  _install_revision_entries="$(awk '
+    /^[^ ]/ { in_files = ($1 == "files:") }
+    in_files && $2 == "source:" { source = $3 }
+    in_files && $1 == "destination:" { print source, $2 }
+  ' "$BUNDLE/appspec.yml")"
+  [ -n "$_install_revision_entries" ] || return 1
+  while read -r _install_revision_source _install_revision_dest; do
+    [ "$_install_revision_dest" = /opt/gramps ] || return 1
+    rm -f "${WORK:?}/${_install_revision_source:?}"
+    cp -p "$1/$_install_revision_source" "$WORK/$_install_revision_source"
+  done <<EOF
+$_install_revision_entries
+EOF
+  localize_compose
+  install_proxy "$1"
+}
+
+# new_revision DIR: a copy of the bundle whose nginx.conf adds a response header,
+# whose activity.js names every subject probemarker and whose nginx-main.conf
+# differs by a comment.
+new_revision() {
+  mkdir -p "$1"
+  cp -R "$BUNDLE/." "$1/"
+  awk '{ print } $0 == "server {" { print "    add_header X-Probe deployed always;" }' \
+    "$BUNDLE/nginx.conf" >"$1/nginx.conf"
+  awk '{ print } $0 == "function subject(r) {" { print "  return \"probemarker\";" }' \
+    "$BUNDLE/activity.js" >"$1/activity.js"
+  printf '# probe\n' >>"$1/nginx-main.conf"
+}
+
+# new_certificate: a self-signed pair in the TLS directory, each file moved over
+# the old one, as origin_cert.sh installs a renewed certificate.
+new_certificate() {
+  _new_certificate_dir="$(mktemp -d "$WORK/tls/new.XXXXXX")"
+  openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=origin.example.org -days 1 \
+    -keyout "$_new_certificate_dir/privkey.pem" -out "$_new_certificate_dir/fullchain.pem" 2>/dev/null
+  mv "$_new_certificate_dir/privkey.pem" "$WORK/tls/privkey.pem"
+  mv "$_new_certificate_dir/fullchain.pem" "$WORK/tls/fullchain.pem"
+  rmdir "$_new_certificate_dir"
+}
+
+setup() {
+  mkdir -p "$WORK/tls" "$WORK/data" "$WORK/log"
+  for _d in db users secret index cache backups tmp; do mkdir -p "$WORK/data/$_d"; done
+  openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=origin.example.org -days 1 \
+    -keyout "$WORK/tls/privkey.pem" -out "$WORK/tls/fullchain.pem" 2>/dev/null
+  install_revision "$BUNDLE"
   printf 'server {\n    listen 5000;\n    location / { return 200 "ok"; }\n}\n' >"$WORK/app.conf"
   printf 'FROM %s\nCOPY app.conf /etc/nginx/conf.d/default.conf\n' "$IMAGE" >"$WORK/Dockerfile"
   docker build -q -t "$TAG-app" "$WORK" >/dev/null
@@ -217,6 +301,98 @@ stays_up() {
   [ "$(proxy_state)" = "running restarts=0" ] || compose logs --tail 20 proxy >&2
 }
 
+# deploy DIR SECRET: a deploy of the revision in DIR in enforce mode, activity on.
+deploy() {
+  install_revision "$1"
+  render enforce "$2" ""
+  render_activity on
+  start_stack
+}
+
+# served_certificate: the fingerprint of the certificate 443 serves.
+served_certificate() {
+  openssl s_client -connect "127.0.0.1:$PORT_TLS" </dev/null 2>/dev/null |
+    openssl x509 -noout -fingerprint -sha256 2>/dev/null || true
+}
+
+# probe_header SECRET: the X-Probe response header on 443.
+probe_header() {
+  curl -sk -D - -o /dev/null --max-time 5 -H "X-Origin-Verify: $1" "https://127.0.0.1:$PORT_TLS/" |
+    tr -d '\r' | awk 'tolower($1) == "x-probe:" { print $2 }'
+}
+
+# await_output WANT COMMAND...: the command's output, polled for up to five
+# seconds until it is WANT.
+await_output() {
+  _await_output_want="$1"
+  shift
+  _await_output_i=0
+  while [ "$_await_output_i" -lt 5 ]; do
+    _await_output_got="$("$@")"
+    [ "$_await_output_got" != "$_await_output_want" ] || break
+    _await_output_i=$((_await_output_i + 1))
+    sleep 1
+  done
+  echo "$_await_output_got"
+}
+
+# assert_container_file NAME HOST_FILE SERVICE PATH: the running SERVICE reads
+# HOST_FILE's content at PATH.
+assert_container_file() {
+  assert_eq "$1: $3 reads the host's $4" "$(cksum <"$2")" \
+    "$(compose exec -T "$3" cat "$4" 2>/dev/null | cksum)"
+}
+
+check_new_certificate() {
+  new_certificate
+  start_stack
+  _check_new_certificate_want="$(openssl x509 -noout -fingerprint -sha256 -in "$WORK/tls/fullchain.pem")"
+  assert_eq "renewed certificate: 443 serves it" "$_check_new_certificate_want" \
+    "$(await_output "$_check_new_certificate_want" served_certificate)"
+}
+
+check_frontend_config() {
+  render_config 'window.grampsjsConfig = {"probe": true};'
+  assert_container_file "rewritten config.js" "$WORK/config.js" grampsweb /app/static/config.js
+}
+
+# check_changed_bundle SECRET: a deploy that changes the proxy's three files.
+check_changed_bundle() {
+  _check_changed_bundle_dir="$WORK/revision"
+  new_revision "$_check_changed_bundle_dir"
+  deploy "$_check_changed_bundle_dir" "$1"
+  assert_container_file "changed bundle" "$_check_changed_bundle_dir/nginx-main.conf" proxy /etc/nginx/nginx.conf
+  assert_container_file "changed bundle" "$_check_changed_bundle_dir/nginx.conf" proxy /etc/nginx/conf.d/default.conf
+  assert_container_file "changed bundle" "$_check_changed_bundle_dir/activity.js" proxy /etc/nginx/activity.js
+  assert_eq "changed bundle: the new nginx.conf is served" "deployed" "$(await_output deployed probe_header "$1")"
+  token_refresh "$1"
+  assert_eq "changed bundle: the new activity.js names the subject" "yes" \
+    "$(grep -q 'user=probemarker' "$WORK/log/user-activity.log" && echo yes || echo no)"
+}
+
+# check_removed_maps OLD_SECRET NEW_SECRET: maps written as new files.
+check_removed_maps() {
+  rm "${WORK:?}/proxy/origin-secret.map" "${WORK:?}/proxy/origin-enforce.map" "${WORK:?}/proxy/activity.map"
+  render enforce "$2" ""
+  render_activity on
+  start_stack
+  assert_eq "maps replaced: the new secret is served" "200" "$(await_status 200 -H "X-Origin-Verify: $2" "https://127.0.0.1:$PORT_TLS/")"
+  assert_eq "maps replaced: the old secret is refused" "403" "$(await_status 403 -H "X-Origin-Verify: $1" "https://127.0.0.1:$PORT_TLS/")"
+}
+
+# check_replaced_files: the running containers read a file however it was
+# written. The certificate comes first: application_start.sh reloads only a
+# configuration the running proxy accepts, which a replaced file can break.
+check_replaced_files() {
+  _check_replaced_files_id="$(proxy_id)"
+  check_new_certificate
+  check_frontend_config
+  check_changed_bundle "$SECRET_B"
+  check_removed_maps "$SECRET_B" "$SECRET_C"
+  assert_eq "replaced files: the proxy container is the same" "$_check_replaced_files_id" "$(proxy_id)"
+  install_revision "$BUNDLE"
+}
+
 main() {
   if ! docker info >/dev/null 2>&1; then
     echo "skip: no Docker daemon"
@@ -259,7 +435,10 @@ main() {
   token_refresh "$SECRET_B"
   assert_eq "activity switched on in place: the token request is logged" "1" "$(activity_lines)"
 
-  # 3. A recreate with changed maps.
+  # 3. Files replaced or rewritten under the running containers.
+  check_replaced_files
+
+  # 4. A recreate with changed maps.
   render enforce "$SECRET_B" "$EXTRA,$SECRET_A"
   compose up -d --force-recreate proxy >/dev/null 2>&1
   start_stack
@@ -270,28 +449,28 @@ main() {
   assert_eq "enforce: the loopback listener serves without it" "200" "$(status "http://127.0.0.1:$PORT_LOOP/")"
   assert_eq "enforce mode: validate_service.sh passes" "ok" "$(validate)"
 
-  # 4. A map nginx rejects fails the deploy; the running proxy is untouched,
+  # 5. A map nginx rejects fails the deploy; the running proxy is untouched,
   # even though a changed service makes `up -d` want to recreate it.
   _main_id="$(proxy_id)"
   cp "$WORK/docker-compose.yml" "$WORK/docker-compose.yml.good"
   change_proxy_service
-  cp "$WORK/origin-secret.map" "$WORK/origin-secret.map.good"
-  printf '"broken" 1\ndefault 0;\n' >"$WORK/origin-secret.map"
+  cp "$WORK/proxy/origin-secret.map" "$WORK/proxy/origin-secret.map.good"
+  printf '"broken" 1\ndefault 0;\n' >"$WORK/proxy/origin-secret.map"
   assert_eq "an invalid map fails the deploy" "1" "$(run_start)"
   assert_eq "the pre-flight error is in the deploy output" "yes" "$(grep -q 'emerg' "$WORK/start.log" && echo yes || echo no)"
   assert_eq "an invalid map: the same proxy container" "$_main_id" "$(proxy_id)"
   assert_eq "an invalid map: it still serves the previous secret" "200" "$(status -H "X-Origin-Verify: $SECRET_B" "https://127.0.0.1:$PORT_TLS/")"
-  cp "$WORK/origin-secret.map.good" "$WORK/origin-secret.map"
+  cp "$WORK/proxy/origin-secret.map.good" "$WORK/proxy/origin-secret.map"
 
-  # 5. The v1.8.0 failure: a nginx.conf without map_hash_bucket_size, with the
+  # 6. The v1.8.0 failure: a nginx.conf without map_hash_bucket_size, with the
   # real 48-character secret, fails the pre-flight, not the running proxy.
-  cp "$WORK/nginx.conf" "$WORK/nginx.conf.good"
-  grep -v '^map_hash_bucket_size' "$WORK/nginx.conf.good" >"$WORK/nginx.conf"
+  cp "$WORK/proxy/conf.d/default.conf" "$WORK/nginx.conf.good"
+  grep -v '^map_hash_bucket_size' "$WORK/nginx.conf.good" >"$WORK/proxy/conf.d/default.conf"
   assert_eq "a config that cannot hash the secret fails the deploy" "1" "$(run_start)"
   assert_eq "the nginx error names the hash bucket" "yes" "$(grep -q 'map_hash_bucket_size' "$WORK/start.log" && echo yes || echo no)"
   assert_eq "the same proxy container is still running" "$_main_id" "$(proxy_id)"
   assert_eq "and still answers on 443" "200" "$(status -H "X-Origin-Verify: $SECRET_B" "https://127.0.0.1:$PORT_TLS/")"
-  cp "$WORK/nginx.conf.good" "$WORK/nginx.conf"
+  cp "$WORK/nginx.conf.good" "$WORK/proxy/conf.d/default.conf"
   cp "$WORK/docker-compose.yml.good" "$WORK/docker-compose.yml"
   finish
 }

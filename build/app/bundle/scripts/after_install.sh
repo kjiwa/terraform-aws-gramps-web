@@ -2,9 +2,9 @@
 # AfterInstall: assemble the compose env files -- .env (compose-interpolation
 # variables only), app.env (non-secret GRAMPSWEB_* config from SSM), and
 # secrets.env (GRAMPSWEB_SECRET_KEY, GRAMPSWEB_EMAIL_HOST_PASSWORD and the
-# sign-in providers' client secrets, fetched individually from SSM) -- render
-# the proxy's origin secret map and activity log switch, and pre-pull the image
-# so ApplicationStart is fast. app.env is
+# sign-in providers' client secrets, fetched individually from SSM) -- fill the
+# proxy's configuration directory, its origin secret maps and activity log
+# switch included, and pre-pull the image so ApplicationStart is fast. app.env is
 # deliberately not named gramps.env: that name is already the bundle's own
 # digest-pinned-image file below ($GRAMPS_ENV).
 set -eu
@@ -124,6 +124,17 @@ ssm_optional() {
   [ "$_ssm_optional_value" = None ] || printf '%s' "$_ssm_optional_value"
 }
 
+# The proxy's /etc/nginx, which the compose file mounts as one directory: a
+# single-file mount keeps the file the container started with, and CodeDeploy
+# replaces the files it installs. The renders below add the maps.
+install_proxy_config() {
+  log "Installing the proxy configuration in $COMPOSE_DIR/proxy..."
+  mkdir -p "$COMPOSE_DIR/proxy/conf.d"
+  cp "$BUNDLE_ROOT/nginx-main.conf" "$COMPOSE_DIR/proxy/nginx.conf"
+  cp "$BUNDLE_ROOT/nginx.conf" "$COMPOSE_DIR/proxy/conf.d/default.conf"
+  cp "$BUNDLE_ROOT/activity.js" "$COMPOSE_DIR/proxy/activity.js"
+}
+
 # The origin secret (modules/compute/ssm.tf) as the two nginx map files that
 # nginx.conf includes: origin-secret.map lists every accepted value
 # (`"<value>" 1;`, then `default 0;`), origin-enforce.map is `default 1;` when
@@ -131,12 +142,10 @@ ssm_optional() {
 # The parameters sit beside the frontend config under /gramps-web/<env>/ (a
 # precondition in the launch template keeps the siblings together). The
 # current secret is required: a missing one fails the deploy, because an
-# unenforced proxy would be silent. A missing mode means log. The files are
-# rewritten in place, never replaced: the proxy bind-mounts each as a single
-# file, which follows the inode, and application_start.sh reloads nginx.
+# unenforced proxy would be silent. A missing mode means log.
 render_origin_secret() {
   _render_origin_secret_dir="$(dirname -- "$SSM_FRONTEND_CONFIG_PARAM")"
-  log "Rendering the origin secret maps in $COMPOSE_DIR..."
+  log "Rendering the origin secret maps in $COMPOSE_DIR/proxy..."
   _render_origin_secret_current="$(ssm_value "$_render_origin_secret_dir/origin-secret")"
   _render_origin_secret_extra="$(ssm_optional "$_render_origin_secret_dir/origin-secret-extra")"
   _render_origin_secret_mode="$(ssm_optional "$_render_origin_secret_dir/origin-secret-mode")"
@@ -147,26 +156,25 @@ render_origin_secret() {
         printf '"%s" 1;\n' "$_render_origin_secret_value"
       done
       printf 'default 0;\n'
-    } >"$COMPOSE_DIR/origin-secret.map"
+    } >"$COMPOSE_DIR/proxy/origin-secret.map"
     if [ "$_render_origin_secret_mode" = enforce ]; then
-      printf 'default 1;\n' >"$COMPOSE_DIR/origin-enforce.map"
+      printf 'default 1;\n' >"$COMPOSE_DIR/proxy/origin-enforce.map"
     else
-      printf 'default 0;\n' >"$COMPOSE_DIR/origin-enforce.map"
+      printf 'default 0;\n' >"$COMPOSE_DIR/proxy/origin-enforce.map"
     fi
   )
 }
 
 # The activity log switch (modules/compute/ssm.tf) as the map file nginx.conf
-# includes. Off unless the parameter is `on`. Rewritten in place, like the
-# origin secret maps.
+# includes. Off unless the parameter is `on`.
 render_user_activity() {
   _render_user_activity_dir="$(dirname -- "$SSM_FRONTEND_CONFIG_PARAM")"
-  log "Rendering $COMPOSE_DIR/activity.map..."
+  log "Rendering $COMPOSE_DIR/proxy/activity.map..."
   _render_user_activity_value="$(ssm_optional "$_render_user_activity_dir/user-activity")"
   if [ "$_render_user_activity_value" = on ]; then
-    printf 'default 1;\n' >"$COMPOSE_DIR/activity.map"
+    printf 'default 1;\n' >"$COMPOSE_DIR/proxy/activity.map"
   else
-    printf 'default 0;\n' >"$COMPOSE_DIR/activity.map"
+    printf 'default 0;\n' >"$COMPOSE_DIR/proxy/activity.map"
   fi
 }
 
@@ -235,6 +243,7 @@ main() {
   write_oidc_secrets
   bootstrap_tree_metadata
   render_frontend_config
+  install_proxy_config
   render_origin_secret
   render_user_activity
   install_origin_cert

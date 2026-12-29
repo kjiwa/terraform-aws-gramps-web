@@ -5,8 +5,8 @@
 #   CloudFront gives up after 2 s.
 # - Every long-running service on the app image waits for grampsweb_migrate to
 #   exit 0.
-# - The proxy has its main config, its activity log's sources and switch, and
-#   the host directory the log is written to.
+# - The proxy mounts its configuration directory, the TLS files and the host
+#   directory the activity log is written to.
 set -eu
 
 TESTS_DIR="$(
@@ -86,12 +86,7 @@ main() {
   _main_proxy_mounts="$(service_block proxy | awk '/^    volumes:/ { in_vol = 1; next }
     in_vol && /^      - / { print $2; next } { in_vol = 0 }')"
   assert_eq "the proxy's mounts" \
-    "./nginx-main.conf:/etc/nginx/nginx.conf:ro
-./nginx.conf:/etc/nginx/conf.d/default.conf:ro
-./activity.js:/etc/nginx/activity.js:ro
-./activity.map:/etc/nginx/activity.map:ro
-./origin-secret.map:/etc/nginx/origin-secret.map:ro
-./origin-enforce.map:/etc/nginx/origin-enforce.map:ro
+    "./proxy:/etc/nginx:ro
 /etc/gramps/tls:/etc/gramps/tls:ro
 /var/log/gramps:/var/log/gramps" "$_main_proxy_mounts"
 
