@@ -352,7 +352,7 @@ variable "privacy_contact_email" {
 }
 
 variable "privacy_contact_forward" {
-  description = "Whether SES receives mail for privacy_contact_email and forwards it to alert_email with Reply-To set to the writer (bool). Applies only when that address is at primary_domain. Received mail is kept 30 days in S3, mail SES marks as spam or virus is not forwarded, and a failed forward is reported to the alert topic. Set false when the domain already has a mail service: forwarding adds an MX record at primary_domain and makes its receipt rule set the Region's active one. Needs a Region with SES email receiving; about 0.10 USD per 1,000 messages."
+  description = "Whether SES receives mail for privacy_contact_email, forwards it to alert_email, and sends a reply from alert_email on to the writer as privacy_contact_email (bool). Applies only when that address is at primary_domain. The forward's sender shows the one address a reply will reach. A reply is sent on for 30 days, while the received mail is kept in S3; it reaches that address alone (Cc is dropped) under the site title, without the headers that name alert_email, and with its text unchanged. It is sent on only when SES finds that it passes DMARC for alert_email's domain, and otherwise comes back to alert_email as forwarded mail. Mail SES marks as spam or virus is not forwarded, an automatic reply from alert_email is dropped, and a forward or reply that fails is reported to the alert topic. Set false when the domain already has a mail service: forwarding adds an MX record at primary_domain and makes its receipt rule set the Region's active one. Needs a Region with SES email receiving; about 0.10 USD per 1,000 messages."
   type        = bool
   default     = true
   validation {
@@ -362,6 +362,15 @@ variable "privacy_contact_forward" {
       !endswith(lower(var.alert_email), "@${lower(var.primary_domain)}")
     )
     error_message = "alert_email must not be at primary_domain while privacy_contact_email is forwarded, because the forward would be delivered back to this domain's own receiving. Use an alert_email elsewhere or set privacy_contact_forward = false."
+  }
+
+  validation {
+    condition = (
+      !var.privacy_contact_forward ||
+      !endswith(lower(var.privacy_contact_email), "@${lower(var.primary_domain)}") ||
+      length(split("@", var.privacy_contact_email)[0]) <= 23
+    )
+    error_message = "The part of privacy_contact_email before the @ must be at most 23 characters while it is forwarded, because a reply address adds a 41-character label to it and SMTP allows 64. Use a shorter address or set privacy_contact_forward = false."
   }
 }
 

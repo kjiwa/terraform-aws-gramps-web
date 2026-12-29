@@ -32,10 +32,11 @@ variable "dmarc_rua" {
 }
 
 variable "forward" {
-  description = "Address at primary_domain to receive, where to forward it, and the SNS topic told of failures; null receives no mail."
+  description = "Address at primary_domain to receive, where to forward it, the name replies from there are sent on under, and the SNS topic told of failures; null receives no mail."
   type = object({
     address         = string
     to              = string
+    site_title      = string
     alert_topic_arn = string
   })
   default = null

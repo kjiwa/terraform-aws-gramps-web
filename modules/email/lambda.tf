@@ -43,6 +43,7 @@ resource "aws_lambda_function" "forward" {
       MAIL_BUCKET  = aws_s3_bucket.mail[0].id
       FORWARD_FROM = var.forward.address
       FORWARD_TO   = var.forward.to
+      SITE_TITLE   = var.forward.site_title
     }
   }
 

@@ -2,6 +2,18 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.19.0] - 2026-12-28
+
+### Changed
+
+- A reply from `alert_email` to mail forwarded from the privacy contact address now [reaches the writer as that address](README.md#sign-in-providers), under the site title and without `alert_email` in its headers. Before, Reply answered from the `alert_email` mailbox itself. The forward's sender now shows the address a reply will reach beside the writer's name.
+- An automatic reply from `alert_email`, such as a vacation response, is dropped.
+- With forwarding on, the part of `privacy_contact_email` before the `@` is limited to 23 characters, which leaves room for the label a reply address adds.
+
+### Upgrade
+
+- Move the module ref to `v1.19.0` and `source_branch` to `release-1.19`. `terraform init`, then apply; no deploy is needed. The plan updates the pipeline's source branch and the build projects, and with forwarding on the forwarding function and its role policy. It changes no launch template or Auto Scaling group, so it starts no instance refresh. Replies to mail forwarded before the upgrade still go to the writer from the `alert_email` mailbox.
+
 ## [1.18.0] - 2026-12-28
 
 ### Added
