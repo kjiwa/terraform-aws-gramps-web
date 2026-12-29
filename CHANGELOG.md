@@ -13,10 +13,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Changed
 
 - The header comment of the `gramps-env` parameter names `var.oidc`, so the parameter shows a change in every stack's plan.
+- The status page core moves to status-page `v0.19.1`: a list's label column takes at most half its list, so a long name on the Activity card wraps and leaves the values their room.
 
 ### Upgrade
 
-- Move the module ref to `v1.16.0` and `source_branch` to `release-1.16`. `terraform init`, apply, then `scripts/deploy.sh --root <root> gramps`. With `oidc` unset the plan updates the `gramps-env` parameter, the pipeline's source branch, the build projects and, with the status page on, the status function and its environment. It changes no launch template or Auto Scaling group, so it starts no instance refresh.
+- Move the module ref to `v1.16.0` and `source_branch` to `release-1.16`. `terraform init`, apply, then `scripts/deploy.sh --root <root> gramps`. With `oidc` unset the plan updates the `gramps-env` parameter, the pipeline's source branch, the build projects and, with the status page on, the status function, its environment and the page's shell object. It changes no launch template or Auto Scaling group, so it starts no instance refresh.
 
 ## [1.15.2] - 2026-12-28
 
