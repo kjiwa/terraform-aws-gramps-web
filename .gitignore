@@ -32,6 +32,7 @@ build/web/node_modules/
 build/web/dist/
 build/web/pages/errors/generated/
 build/web/pages/privacy/generated/
+build/web/pages/share/generated/
 build/web/test-results/
 build/web/playwright-report/
 build/web/.vite/

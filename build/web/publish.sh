@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the first-party frontend (build/web) and publishes the CloudFront
-# error pages and, when a contact address is set, the privacy page, then
+# error pages and, when configured, the privacy and share pages, then
 # invalidates them. This is what the gramps-web-frontend CodeBuild project runs;
 # it can also be run locally as an escape hatch. Idempotent; safe to re-run.
 #
@@ -16,6 +16,8 @@
 #   PRIMARY_DOMAIN, OIDC_PROVIDERS, USER_ACTIVITY
 #                       what the privacy page states (see vite.config.privacy.ts);
 #                        optional
+#   SHARE_PAGE          non-empty publishes the weekly post's share page;
+#                        unset or empty skips it
 #
 # Needs: aws, npm.
 set -eu
@@ -47,6 +49,11 @@ build_privacy() {
   (cd "$SCRIPT_DIR" && npm run build:privacy)
 }
 
+build_share() {
+  log "npm run build:share ..."
+  (cd "$SCRIPT_DIR" && npm run build:share)
+}
+
 # Short cache-control so an update propagates even before the invalidation
 # lands and after a browser has cached the previous version.
 publish_errors() {
@@ -64,10 +71,18 @@ publish_privacy() {
     --content-type "text/html; charset=utf-8"
 }
 
+publish_share() {
+  log "publishing the share page to s3://$ERRORS_BUCKET_NAME/_share/ ..."
+  aws s3 cp "$SCRIPT_DIR/dist/pages/share/generated/index.html" \
+    "s3://$ERRORS_BUCKET_NAME/_share/index.html" \
+    --cache-control "public, max-age=10" \
+    --content-type "text/html; charset=utf-8"
+}
+
 invalidate_cdn() {
-  log "invalidating /_errors/* and /_privacy* on $DISTRIBUTION_ID ..."
+  log "invalidating /_errors/*, /_privacy* and /_share* on $DISTRIBUTION_ID ..."
   aws cloudfront create-invalidation \
-    --distribution-id "$DISTRIBUTION_ID" --paths "/_errors/*" "/_privacy*" >/dev/null
+    --distribution-id "$DISTRIBUTION_ID" --paths "/_errors/*" "/_privacy*" "/_share*" >/dev/null
 }
 
 main() {
@@ -79,6 +94,10 @@ main() {
   if [ -n "${PRIVACY_CONTACT_EMAIL:-}" ]; then
     build_privacy
     publish_privacy
+  fi
+  if [ -n "${SHARE_PAGE:-}" ]; then
+    build_share
+    publish_share
   fi
   invalidate_cdn
   log "done."

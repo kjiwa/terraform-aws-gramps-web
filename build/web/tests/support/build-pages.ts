@@ -1,7 +1,8 @@
 /**
  * Builds the pages the e2e specs serve, independent of how `npm run build` was
  * invoked: the 502 error page with and without STATUS_PUBLIC_PAGE into
- * dist/e2e-error/{on,off}, and a privacy page into dist/e2e-privacy.
+ * dist/e2e-error/{on,off}, a privacy page into dist/e2e-privacy and the share page into
+ * dist/e2e-share.
  */
 import { execFileSync } from 'node:child_process';
 
@@ -28,5 +29,8 @@ export default function globalSetup(): void {
     PRIVACY_CONTACT_EMAIL: 'privacy@example.org',
     OIDC_PROVIDERS: 'google,microsoft',
     USER_ACTIVITY: 'true',
+  });
+  build('vite.config.share.ts', 'dist/e2e-share', {
+    SITE_TITLE: 'The Extended Example Family Genealogy and Local History Archive',
   });
 }

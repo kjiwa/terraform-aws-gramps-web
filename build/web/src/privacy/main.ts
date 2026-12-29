@@ -4,12 +4,8 @@
  * src/error/main.ts.
  */
 import { applyTheme } from '../shared/apply-theme';
+import { matchThemeColorToHeader } from '../shared/theme-color';
 
 applyTheme();
 
-// The browser's own bar takes the header's color, which needs the body and stylesheet.
-document.addEventListener('DOMContentLoaded', () => {
-  const header = document.querySelector('header');
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (header && meta) meta.content = getComputedStyle(header).backgroundColor;
-});
+matchThemeColorToHeader();

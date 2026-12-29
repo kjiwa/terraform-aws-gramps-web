@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="" />
+    <title>Family post &middot; __GW_TITLE__</title>
+    <!-- Before the stylesheet, so the theme is set before first paint. -->
+    <script type="module" src="/src/share/main.ts"></script>
+    <link rel="stylesheet" href="/src/share/share.css" />
+  </head>
+  <body>
+    __GW_HEADER__
+    <main>
+      <article>
+        <h1 tabindex="-1">Family post</h1>
+        <p id="empty" hidden>This link holds no post. Open the link in the latest email.</p>
+        <div id="photo" class="photo" aria-busy="true">
+          <img id="image" alt="Photo for this post" hidden />
+          <div id="signed-out" class="notice" hidden>
+            <p>Sign in to load the photo, then open the emailed link again.</p>
+            <a class="button" href="/">Sign in</a>
+          </div>
+          <div id="failed" class="notice" hidden>
+            <p>The photo did not load.</p>
+            <button id="retry" class="button" type="button">Try again</button>
+          </div>
+        </div>
+        <p id="post" class="post"></p>
+        <p id="unsupported" hidden>This browser cannot share photos.</p>
+        <div class="actions">
+          <button id="share" class="button" type="button" disabled>Share</button>
+          <a id="save" class="button" download="photo.jpg" hidden>Save photo</a>
+          <p id="status" role="status" aria-live="polite"></p>
+          <a id="text-only" class="text-only">Share text only on WhatsApp</a>
+        </div>
+      </article>
+    </main>
+    <footer>Powered by Gramps Web &middot; <a class="home" href="/">Back to the site</a></footer>
+  </body>
+</html>
