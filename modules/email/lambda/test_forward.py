@@ -503,6 +503,7 @@ def relay(original=STORED, reply=REPLY, **overrides):
             "ann@sender.test",
         ),
         (["From: ann@sender.test", "Reply-To: not an address"], "ann@sender.test"),
+        (["From: ann@sender.test", "Reply-To: bo@send er.test"], "ann@sender.test"),
     ],
 )
 def test_a_reply_goes_to_the_one_address_the_forward_showed(headers, writer):
@@ -676,6 +677,10 @@ def reply_from(*from_fields):
         [ADMIN_FROM, ""],
         [f"{ADMIN_FROM}, mallory@sender.test"],
         [f"{ADMIN} <mallory@sender.test>"],
+        [f"mallory@sender.test <{ADMIN}>"],
+        ["ops@exam ple.net"],
+        [f'"{ADMIN}" <ops@exam ple.net>'],
+        [f"mallory@sen der.test, {ADMIN_FROM}"],
         [],
     ],
 )
@@ -686,6 +691,15 @@ def test_a_stored_from_that_is_not_only_the_admin_is_forwarded(from_fields, caps
 
     assert ses.send_raw_email.call_args.kwargs["Destinations"] == [ADMIN]
     assert capsys.readouterr().out.startswith("forwarded ")
+
+
+def test_an_admin_name_that_ses_reports_unquoted_is_still_the_admin(capsys):
+    relay(
+        reply=reply_from(f'"Admin, Pat" <{ADMIN}>'),
+        writers=[f"Admin, Pat <{ADMIN}>"],
+    )
+
+    assert capsys.readouterr().out.startswith("relayed ")
 
 
 AUTOMATIC = [

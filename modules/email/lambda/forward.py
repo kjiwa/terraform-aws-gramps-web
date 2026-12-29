@@ -103,9 +103,17 @@ def _values(fields, name):
 
 
 def _addresses(values):
-    # One call for each value, so that a malformed one voids only itself.
+    """Each address the values hold, as written.
+
+    The parser closes up white space inside an address, so one that is not in
+    the text is left out. One call for each value, so that a malformed one
+    voids only itself.
+    """
     return [
-        address for value in values for _, address in email.utils.getaddresses([value])
+        address
+        for value in values
+        for _, address in email.utils.getaddresses([value])
+        if address in value
     ]
 
 
@@ -245,19 +253,29 @@ def _is_delivery_notice(mail):
     )
 
 
+def _ends_in(value, address):
+    """Whether the text of a From names this address last, written exactly."""
+    text = value.strip().lower()
+    return text == address or text.endswith(f"<{address}>")
+
+
 def _is_from_admin(received, fields, forward_to):
     """Whether From is the admin alone, in SES's reading and in the stored header.
 
-    The DMARC verdict vouches for one From, so a second field or address, or one
-    the two readings disagree on, is unchecked.
+    The DMARC verdict vouches for one From as SES read it, so a second field or
+    address, or an address that only a lenient parser reads as the admin's, is
+    unchecked. SES's reading is matched by its text alone, since a comma in the
+    display name may arrive there unquoted.
     """
+    admin = forward_to.lower()
     stored = [_unfold(_value(f)) for f in fields if _name(f) == b"from"]
     reported = received["mail"]["commonHeaders"].get("from", [])
-    admin = [forward_to.lower()]
     return (
         len(stored) == 1
-        and [a.lower() for a in _addresses(stored)] == admin
-        and [a.lower() for a in _addresses(reported)] == admin
+        and len(reported) == 1
+        and _ends_in(stored[0], admin)
+        and _ends_in(reported[0], admin)
+        and [a.lower() for _, a in email.utils.getaddresses(stored)] == [admin]
         and received["receipt"]["dmarcVerdict"]["status"] == "PASS"
     )
 
