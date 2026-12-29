@@ -60,12 +60,21 @@ def display_name(raw):
     return address.display_name
 
 
-def event(spam="PASS", virus="PASS"):
+def event(
+    spam="PASS",
+    virus="PASS",
+    source="ann@sender.test",
+    writers=("Ann <ann@sender.test>",),
+):
     return {
         "Records": [
             {
                 "ses": {
-                    "mail": {"messageId": MESSAGE_ID, "commonHeaders": {}},
+                    "mail": {
+                        "messageId": MESSAGE_ID,
+                        "source": source,
+                        "commonHeaders": {"from": list(writers)},
+                    },
                     "receipt": {
                         "spamVerdict": {"status": spam},
                         "virusVerdict": {"status": virus},
@@ -193,6 +202,49 @@ def test_an_unknown_charset_still_forwards():
     result = rewrite(message("From: =?no-such-charset?q?Ann?= <ann@sender.test>"))
 
     assert parsed(result)["From"].addresses[0].addr_spec == SOURCE
+
+
+def test_a_malformed_encoded_word_still_forwards():
+    result = rewrite(message("From: =?utf-8?b?a?= <ann@sender.test>"))
+
+    assert parsed(result)["From"].addresses[0].addr_spec == SOURCE
+
+
+def test_a_long_display_name_stays_within_the_line_limit():
+    name = "Ann " * 300
+    result = rewrite(message(f"From: {name}<ann@sender.test>"))
+
+    from_line = next(
+        line for line in result.split(b"\r\n") if line.startswith(b"From:")
+    )
+    assert len(from_line) < 998
+    assert display_name(result).startswith("Ann Ann")
+
+
+@pytest.mark.parametrize(
+    "sender",
+    [
+        {"source": ""},
+        {"source": "<>"},
+        {"source": "MAILER-DAEMON@amazonses.com"},
+        {"writers": ["Mail Delivery Subsystem <mailer-daemon@mail.test>"]},
+    ],
+)
+def test_a_delivery_notice_is_reported_and_not_forwarded(sender):
+    s3, ses = fake_clients()
+
+    with pytest.raises(forward.UndeliveredForward, match=MESSAGE_ID):
+        run(s3, ses, event(**sender))
+
+    ses.send_raw_email.assert_not_called()
+
+
+def test_a_message_without_a_from_header_is_still_sent():
+    s3, ses = fake_clients()
+
+    run(s3, ses, event(writers=()))
+
+    ses.send_raw_email.assert_called_once()
 
 
 @pytest.mark.parametrize(

@@ -4,16 +4,24 @@ SES sends only From a verified identity, so the forward comes from the privacy
 address and the writer moves to Reply-To.
 """
 
+import email.errors
 import email.utils
 import os
 import re
 from email.header import Header, decode_header, make_header
 
 VERDICTS = ("spamVerdict", "virusVerdict")
+DAEMON = "mailer-daemon"
+# Keeps the rewritten From, which is written unfolded, inside SMTP's line limit.
+WRITER_LENGTH = 100
 DROPPED_HEADERS = {b"return-path", b"sender", b"dkim-signature"}
 BEFORE_BLANK_LINE = re.compile(rb"\r?\n(?=\r?\n)")
 FIELD_START = re.compile(rb"(?m)^(?![ \t])")
 FOLD = re.compile(r"\r?\n(?=[ \t])")
+
+
+class UndeliveredForward(Exception):
+    pass
 
 
 def _split_message(raw):
@@ -44,7 +52,7 @@ def _value(field):
 def _decode_words(text):
     try:
         return str(make_header(decode_header(text)))
-    except (LookupError, UnicodeError, ValueError):
+    except (LookupError, UnicodeError, ValueError, email.errors.HeaderParseError):
         return text
 
 
@@ -56,7 +64,7 @@ def _one_line(text):
 def _display_name(from_value, site_domain):
     unfolded = FOLD.sub("", from_value.decode("utf-8", "replace")).strip()
     name, address = email.utils.parseaddr(unfolded)
-    writer = _one_line(_decode_words(name) or address)
+    writer = _one_line(_decode_words(name) or address)[:WRITER_LENGTH].rstrip()
     return f"{writer} via {site_domain}" if writer else site_domain
 
 
@@ -99,9 +107,30 @@ def _failed_verdicts(receipt):
     return [v for v in VERDICTS if receipt[v]["status"] == "FAIL"]
 
 
+def _local_part(address):
+    return email.utils.parseaddr(address)[1].partition("@")[0].lower()
+
+
+def _is_delivery_notice(mail):
+    """Whether a mail system sent this, not a person.
+
+    Only forwards are sent as the privacy address, so a notice that reaches
+    it reports a forward that failed, and forwarding it would fail the same
+    way and come back again.
+    """
+    writers = mail["commonHeaders"].get("from", [])
+    return _local_part(mail["source"]) in ("", DAEMON) or any(
+        _local_part(writer) == DAEMON for writer in writers
+    )
+
+
 def run(bucket, forward_from, forward_to, s3, ses, event):
     received = event["Records"][0]["ses"]
     message_id = received["mail"]["messageId"]
+    if _is_delivery_notice(received["mail"]):
+        raise UndeliveredForward(
+            f"{message_id} is a delivery notice for an earlier forward"
+        )
     failed = _failed_verdicts(received["receipt"])
     if failed:
         print(f"dropped {message_id}: {', '.join(failed)} FAIL")
