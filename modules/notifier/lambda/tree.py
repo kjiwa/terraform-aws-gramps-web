@@ -183,11 +183,11 @@ def vital(tree, person, index_key):
 
 
 def _exact_date(event):
-    """[day, month, year, slash] of a date without modifier, quality or range."""
+    """[day, month, year, slash] of a Gregorian date without modifier or quality."""
     if not event:
         return None
     date = event["date"]
-    if date["modifier"] or date["quality"]:
+    if date["calendar"] or date["modifier"] or date["quality"]:
         return None
     return date["dateval"]
 

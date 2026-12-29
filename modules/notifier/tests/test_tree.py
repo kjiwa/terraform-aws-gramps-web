@@ -194,3 +194,10 @@ def test_month_day_needs_an_exact_day_and_month(
 ):
     ref = build.event("Birth", date, modifier=modifier, quality=quality)
     assert tree.month_day(build.events[ref["ref"]]) == expected
+
+
+def test_a_date_in_another_calendar_is_not_exact(build):
+    ref = build.event("Birth", (4, 1, 1369), calendar=3)
+    event = build.events[ref["ref"]]
+    assert tree.month_day(event) is None
+    assert tree.year(event) is None

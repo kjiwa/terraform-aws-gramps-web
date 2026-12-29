@@ -19,7 +19,7 @@ class Builder:
         self.alive = set()
         self.changes = []
 
-    def event(self, kind, date=None, private=False, modifier=0, quality=0):
+    def event(self, kind, date=None, private=False, modifier=0, quality=0, calendar=0):
         handle = f"e{len(self.events)}"
         day, month, year = date or (0, 0, 0)
         self.events[handle] = {
@@ -27,6 +27,7 @@ class Builder:
             "private": private,
             "type": kind,
             "date": {
+                "calendar": calendar,
                 "modifier": modifier,
                 "quality": quality,
                 "dateval": [day, month, year, False],

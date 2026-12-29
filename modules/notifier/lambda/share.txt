@@ -1,0 +1,9 @@
+$post
+
+Open to share:
+$share_url
+
+Share text only:
+$text_url
+
+Sent to the people who post for $site_title.$photo_note
