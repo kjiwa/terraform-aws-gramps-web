@@ -60,18 +60,18 @@ def text(build, event_types=ALL, include_deceased=True, window=None, pick=True):
 
 def test_text_is_the_designed_post(build):
     assert text(sample(build)).split("\n") == [
-        "From the family archive",
+        "*From the family archive*",
         "Noor Mohamed Velji (1901-1975)",
         "https://example.org/person/I0012",
         "",
-        "Birthdays, 3 to 9 January",
+        "*Birthdays, 3 to 9 January*",
         "Mon 4 Jan: Amina Velji",
         "Fri 8 Jan: Sultan Velji (1920-1998)",
         "",
-        "Wedding anniversaries",
+        "*Wedding anniversaries*",
         "Wed 6 Jan: Karim Dhanani and Amina Velji",
         "",
-        "Remembering",
+        "*Remembering*",
         "Sat 9 Jan: Fatma Velji (1905-1980)",
         "",
         "New since 27 December: 3 people, 5 photos",
@@ -109,7 +109,7 @@ def test_empty_sections_are_dropped(build):
     build.person("i1", "one", birth=(4, 1, 1990))
     build.change("Person", "i1")
     assert text(build).split("\n") == [
-        "Birthdays, 3 to 9 January",
+        "*Birthdays, 3 to 9 January*",
         "Mon 4 Jan: one Velji",
         "",
         "New since 27 December: 1 person",
@@ -353,9 +353,3 @@ def test_share_url_without_crop_or_photo():
     uncropped = post.share_url("example.org", "x", post.Pick({}, "abc", None))
     assert fragment(uncropped) == {"m": "abc", "t": "x"}
     assert fragment(post.share_url("example.org", "x")) == {"t": "x"}
-
-
-def test_text_url_round_trips():
-    parts = urllib.parse.urlsplit(post.text_url(AWKWARD))
-    assert (parts.netloc, parts.fragment) == ("wa.me", "")
-    assert dict(urllib.parse.parse_qsl(parts.query)) == {"text": AWKWARD}

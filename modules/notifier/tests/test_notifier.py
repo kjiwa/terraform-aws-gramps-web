@@ -1,6 +1,8 @@
 import datetime
 import html
+import re
 import urllib.error
+import urllib.parse
 from unittest import mock
 
 import notifier
@@ -25,6 +27,10 @@ ENV = {
     "EVENT_TYPES": "Birth,Marriage",
 }
 SHARE = {"mode": "share"}
+FOOTER = (
+    "Sent to the people who post for Velji, Dhanani family. "
+    "Opening the post needs a sign-in at example.org."
+)
 
 
 def config(**changes):
@@ -85,15 +91,12 @@ def test_sends_both_parts_to_the_recipients(build):
     assert "Mon 4 Jan: Amina Velji" in page
     assert "Mon 4 Jan: Amina Velji" in plain
     assert 'href="https://example.org/_share/#m=m1&amp;t=' in page
-    assert 'href="https://wa.me/?text=' in page
     assert "\nOpen to share:\nhttps://example.org/_share/#m=m1&t=" in plain
-    assert "\nShare text only:\nhttps://wa.me/?text=" in plain
-    footer = (
-        "Sent to the people who post for Velji, Dhanani family. "
-        "The photo needs a sign-in at example.org."
+    assert (
+        page.count("<a href=") == 1 and plain.count("https://example.org/_share/") == 1
     )
-    assert footer in page and footer in plain
-    assert notifier.PHOTO_INTRO in page
+    assert FOOTER in page and FOOTER in plain
+    assert ">Open it to share or copy the post with its photo.</p>" in page
 
 
 def test_signs_in_with_the_stored_password_and_loads_the_window(build):
@@ -110,7 +113,7 @@ def test_without_a_photo_nothing_speaks_of_one(build):
     page, plain = parts(run(family(build)))
     for part in (page, plain):
         assert "photo" not in part.lower()
-        assert "post for Velji, Dhanani family." in part
+        assert FOOTER in part
     assert 'href="https://example.org/_share/#t=' in page
 
 
@@ -128,8 +131,31 @@ def test_html_keeps_the_post_line_by_line(build):
     page, plain = parts(run(family(build)))
     post_text = plain.split("\n\nOpen to share:")[0]
     joined = "<br>\n".join(html.escape(line) for line in post_text.split("\n"))
-    assert f">{joined}</div>" in page
+    bold = re.sub(r"\*([^*]+)\*", r"<strong>\1</strong>", joined)
+    assert f">{bold}</div>" in page
     assert "<br>\n<br>\n" in joined
+
+
+def test_headings_are_bold_in_the_html_and_marked_in_the_text(build):
+    page, plain = parts(run(family(build)))
+    heading = "Birthdays, 3 to 5 January"
+    assert f"<strong>{heading}</strong><br>\n" in page
+    assert f"*{heading}*" not in page
+    assert f"*{heading}*\n" in plain
+    link = plain.split("Open to share:\n")[1].split("\n")[0]
+    fragment = urllib.parse.urlsplit(link).fragment
+    assert urllib.parse.parse_qs(fragment)["t"][0].startswith(f"*{heading}*\n")
+
+
+def test_only_a_wholly_marked_line_is_bold():
+    window = post.window(TODAY, ["SUN"], 8, "UTC")
+    body = "*<A & B>*\nMon 4 Jan: *one*\n*one* and *two*"
+    message = notifier.render_email("Velji", "example.org", window, body, None)
+    assert (
+        "<strong>&lt;A &amp; B&gt;</strong><br>\n"
+        "Mon 4 Jan: *one*<br>\n"
+        "*one* and *two*</div>"
+    ) in message.html
 
 
 def test_prints_counts_only(build, capsys):

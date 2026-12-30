@@ -218,7 +218,7 @@ A reply that comes back to `alert_email` as forwarded mail was not sent on: it w
 
 ## Weekly share post
 
-`notifications` emails the people who post for the family a post ready to share. The email holds the post, "Open to share", which opens it with its photo, and "Share text only". The post has an archive photo of someone who has died, the dates falling before the next share day, and what was added since the last one. A post with nothing in it is not sent.
+`notifications` emails the people who post for the family a post ready to share. The email holds the post and "Open to share", which opens it on a page that shares or copies it with its photo. Headings are marked for WhatsApp bold. The post has an archive photo of someone who has died, the dates falling before the next share day, and what was added since the last one. A post with nothing in it is not sent.
 
 ```hcl
 notifications = {
@@ -266,10 +266,11 @@ aws lambda invoke --function-name gramps-web-notifier \
 |---|---|
 | Android, and others that share files | Share sends the photo and the text together. |
 | iPhone and iPad | Share sends the photo and copies the caption, to paste under it. |
-| One that cannot share files | Save the photo, and use the text-only link. |
-| Signed out | Sign in, then open the emailed link again. |
+| One that cannot share files | Copy photo, paste it into the chat, then Copy text and paste that. |
+| One that can neither share files nor copy images | Save the photo and send it, then Copy text. |
+| Signed out | The page shows nothing of the post. Sign in, then open the emailed link again. |
 
-**Privacy.** Only the page's shell is public. The post travels in the link's fragment, which the browser never sends to the server, so anyone with the link can read it; the photo needs the reader's own sign-in. "Share text only" puts the post in a `wa.me` address, which hands it to WhatsApp.
+**Privacy.** Only the page's shell is public, and it shows the post and photo only to a signed-in reader. The text is still inside the link, in the fragment the browser never sends to the server, so do not post the link itself. The page sends nothing to WhatsApp; the post goes where you share or paste it.
 
 **Failures.** A failed run, and a schedule that cannot invoke the function, both reach the alert topic. Nothing is retried, so a post is never sent twice.
 
@@ -285,9 +286,9 @@ CodePipeline and CodeBuild pull `build/` and `scripts/` from `repo_url` on `sour
 
 ```hcl
 module "gramps_web" {
-  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.20.0"
+  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.21.0"
   repo_url      = "https://github.com/<you>/terraform-aws-gramps-web"
-  source_branch = "release-1.20"
+  source_branch = "release-1.21"
   # ...
 }
 ```
@@ -325,7 +326,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
    terraform init
    terraform apply -target=module.gramps_web.aws_codeconnections_connection.github \
      -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.20
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.21
    ```
 
 4. Approve it: in the console, open Developer Tools, Settings, Connections, update the pending `gramps-web` connection, and install the GitHub app on your fork.
@@ -334,7 +335,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
 
    ```sh
    terraform apply -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.20
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.21
    ```
 
    The first apply in a new account can fail while the Auto Scaling group launches its first instance ("Authentication Failure"); re-running the apply succeeded in testing. The status page at `/_status` is off by default: set `status = { enabled = true }` on the module (`min_role` picks who may view it) after raising the account's Lambda concurrency quota (see the `status` input).

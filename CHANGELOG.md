@@ -2,6 +2,22 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.21.0] - 2026-12-29
+
+### Changed
+
+- The share page shows the post only to a signed-in reader, and has buttons that copy its photo and its text.
+- The post's headings are marked for WhatsApp bold; the email and the share page show them bold.
+- The weekly post's email has one button, "Open to share", and says that opening the post needs a sign-in.
+
+### Removed
+
+- The "Share text only" WhatsApp link, from the email and the share page.
+
+### Upgrade
+
+- Move the module ref to `v1.21.0` and `source_branch` to `release-1.21`. `terraform init`, then apply, then `scripts/deploy.sh --root <root> web`; no `gramps` deploy is needed. The plan updates the pipeline's source branch and the build projects, and with `notifications` on the notifier function's code. It changes no launch template or Auto Scaling group, so it starts no instance refresh.
+
 ## [1.20.0] - 2026-12-29
 
 ### Added

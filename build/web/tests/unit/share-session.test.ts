@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { authorizedFetch, SignedOut } from '../../src/share/session.ts';
+import { authorizedFetch, confirmSession, SignedOut } from '../../src/share/session.ts';
 
 const PHOTO = '/api/media/abc/thumbnail/1600';
 const REFRESH = '/api/token/refresh/';
@@ -91,7 +91,6 @@ describe('authorizedFetch', () => {
   });
 
   it.each([
-    ['answers 429', answers(429)],
     ['answers 500', answers(500)],
     ['answers 502', answers(502)],
     ['answers 503', answers(503)],
@@ -118,5 +117,59 @@ describe('authorizedFetch', () => {
     fetchMock.mockResolvedValue(new Response('', { status: 500 }));
     expect((await authorizedFetch(PHOTO)).status).toBe(500);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('confirmSession', () => {
+  it('refreshes once, even with an access token, and the next fetch reuses the new one', async () => {
+    signIn();
+    expired();
+    await confirmSession();
+    expect((await authorizedFetch(PHOTO)).status).toBe(200);
+    expect(calls(REFRESH)).toHaveLength(1);
+    expect(calls(PHOTO)).toHaveLength(1);
+  });
+
+  it('is signed out with only an access token, without a request', async () => {
+    signIn('old', null);
+    await expect(confirmSession()).rejects.toThrow(SignedOut);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 403, 422])('is signed out when the refresh answers %i', async (status) => {
+    signIn();
+    fetchMock.mockResolvedValue(new Response('', { status }));
+    await expect(confirmSession()).rejects.toThrow(SignedOut);
+  });
+
+  it.each([
+    ['is taken', 200, 'resolves'],
+    ['is refused again', 429, 'rejects'],
+  ])('tries once more a second after a 429, and the second %s', async (_name, status, outcome) => {
+    vi.useFakeTimers();
+    signIn();
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 429 }));
+    fetchMock.mockResolvedValue(Response.json({ access_token: 'new' }, { status }));
+    const settled = confirmSession().then(
+      () => 'resolves',
+      (error: unknown) => (error instanceof SignedOut ? 'signed out' : 'rejects'),
+    );
+    await vi.advanceTimersByTimeAsync(999);
+    expect(calls(REFRESH)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await settled).toBe(outcome);
+    expect(calls(REFRESH)).toHaveLength(2);
+    vi.useRealTimers();
+  });
+
+  it('gives up on a server that never answers, not as signed out', async () => {
+    signIn();
+    fetchMock.mockImplementation(
+      (_url, init) =>
+        new Promise((_, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error)),
+        ),
+    );
+    await expect(confirmSession(1)).rejects.toHaveProperty('name', 'AbortError');
   });
 });

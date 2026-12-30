@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseFragment, photoUrl, textUrl } from '../../src/share/post.ts';
+import { parseFragment, photoUrl } from '../../src/share/post.ts';
 
 const parse = (fields: string) => parseFragment(`#${fields}`);
 
@@ -54,11 +54,5 @@ describe('photoUrl', () => {
 
   it('asks for the whole thumbnail without one', () => {
     expect(photoUrl('abc', null)).toBe('/api/media/abc/thumbnail/1600');
-  });
-});
-
-describe('textUrl', () => {
-  it('has the form the notifier emails', () => {
-    expect(textUrl('A b\n&c')).toBe('https://wa.me/?text=A%20b%0A%26c');
   });
 });

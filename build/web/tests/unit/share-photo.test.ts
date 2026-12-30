@@ -5,6 +5,22 @@ const PHOTO = '/api/media/abc/thumbnail/1600';
 const REFRESH = '/api/token/refresh/';
 const LIMIT_MS = 30_000;
 
+/** jsdom draws nothing, so the canvas and the decoder are stubbed. */
+function canvas(images: boolean): void {
+  vi.stubGlobal('createImageBitmap', () =>
+    Promise.resolve({ width: 48, height: 64, close: () => {} }),
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    fillRect: () => {},
+    drawImage: () => {},
+  } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, type) =>
+    done(new Blob(['x'], { type })),
+  );
+  vi.stubGlobal('ClipboardItem', images ? class {} : undefined);
+  vi.stubGlobal('navigator', { clipboard: { write: () => Promise.resolve() } });
+}
+
 const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const calls = (url: string) => fetchMock.mock.calls.filter(([called]) => called === url);
 
@@ -32,6 +48,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('loadPhoto', () => {
@@ -96,5 +113,28 @@ describe('loadPhoto', () => {
     fetchMock.mockResolvedValue(new Response('', { status: 500 }));
     await expect(loadPhoto(PHOTO)).rejects.toThrow('HTTP 500');
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('the loaded photo', () => {
+  it.each([
+    ['with a PNG where images can be copied', true, 'image/png'],
+    ['with no PNG where they cannot', false, undefined],
+  ])('is a JPEG file %s', async (_name, images, type) => {
+    canvas(images);
+    fetchMock.mockResolvedValue(new Response('avif'));
+    const { jpeg, png } = await loadPhoto(PHOTO);
+    expect([jpeg.name, jpeg.type]).toEqual(['photo.jpg', 'image/jpeg']);
+    expect(png?.type).toBe(type);
+  });
+
+  it('keeps the JPEG when the PNG cannot be encoded', async () => {
+    canvas(true);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, type) =>
+      done(type === 'image/png' ? null : new Blob(['x'], { type })),
+    );
+    fetchMock.mockResolvedValue(new Response('avif'));
+    const { jpeg, png } = await loadPhoto(PHOTO);
+    expect([jpeg.type, png]).toEqual(['image/jpeg', null]);
   });
 });
