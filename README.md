@@ -218,7 +218,7 @@ A reply that comes back to `alert_email` as forwarded mail was not sent on: it w
 
 ## Weekly share post
 
-`notifications` emails the people who post for the family a post ready to share. The email holds the post and "Open to share", which opens it on a page that shares or copies it with its photo. Headings are marked for WhatsApp bold. The post has an archive photo of someone who has died, the dates falling before the next share day, and what was added since the last one. A post with nothing in it is not sent.
+`notifications` emails the people who post for the family a post ready to share. The email holds the post and "Open to share", which opens it on a page that shares or copies it with its photo. Headings are marked for WhatsApp bold. The post has an archive photo of someone who has died, the dates falling before the next share day, and what was added since the last one; it can also [ask the family for help](#asking-for-help). A post with nothing in it is not sent.
 
 ```hcl
 notifications = {
@@ -276,6 +276,20 @@ aws lambda invoke --function-name gramps-web-notifier \
 
 **Billed.** One Lambda run and one email per share day, one CloudWatch alarm per month and one standard SSM parameter.
 
+### Asking for help
+
+`share_post.asks` ends each post under "Can you help?" with one request, rotating over the kinds listed and passing over one that has nothing to ask. No kind is listed by default.
+
+| Kind | The post asks |
+|---|---|
+| `birthday` | For the birthday of a living person who has no day and month recorded. |
+| `story` | For a story about the person in the archive photo, or another photo of them. |
+| `photo` | For a photo of someone who has died and has none. |
+| `wedding_date` | For the wedding date of a living married couple. |
+| `invitation` | For photos, stories and corrections in general. |
+
+A birth or marriage recorded privately is not asked about, and someone with a private photo is not asked for one.
+
 ## Sleeping the site
 
 `active = false` stops the instance and the canary alarms and keeps all data. Public IPv4, KMS keys, the Route 53 zone, ECR, EBS, and the origin certificate keep billing; the `active` input in the [module reference](#module-reference) gives the amount. Setting it back to `true` and applying wakes the site in about five minutes. The weekly share post is paused while the site is asleep.
@@ -286,9 +300,9 @@ CodePipeline and CodeBuild pull `build/` and `scripts/` from `repo_url` on `sour
 
 ```hcl
 module "gramps_web" {
-  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.21.0"
+  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.22.0"
   repo_url      = "https://github.com/<you>/terraform-aws-gramps-web"
-  source_branch = "release-1.21"
+  source_branch = "release-1.22"
   # ...
 }
 ```
@@ -326,7 +340,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
    terraform init
    terraform apply -target=module.gramps_web.aws_codeconnections_connection.github \
      -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.21
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.22
    ```
 
 4. Approve it: in the console, open Developer Tools, Settings, Connections, update the pending `gramps-web` connection, and install the GitHub app on your fork.
@@ -335,7 +349,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
 
    ```sh
    terraform apply -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.21
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.22
    ```
 
    The first apply in a new account can fail while the Auto Scaling group launches its first instance ("Authentication Failure"); re-running the apply succeeded in testing. The status page at `/_status` is off by default: set `status = { enabled = true }` on the module (`min_role` picks who may view it) after raising the account's Lambda concurrency quota (see the `status` input).
