@@ -18,7 +18,7 @@ const SHOWN: Record<State, readonly string[]> = {
   'no-post': ['empty'],
   loading: ['photo', 'post', 'share', ...COPIES, 'save'],
   ready: ['photo', 'image', 'post', 'share', ...COPIES, 'save'],
-  unsupported: ['photo', 'image', 'post', 'unsupported', ...COPIES, 'save'],
+  unsupported: ['photo', 'image', 'post', 'paste-hint', 'save-hint', ...COPIES, 'save'],
   'signed-out': ['photo', 'signed-out'],
   unconfirmed: ['photo', 'unconfirmed'],
   failed: ['photo', 'failed', 'post', 'copy-text'],
@@ -40,10 +40,15 @@ function keepFocus(): void {
   if (focused.closest('[hidden], :disabled')) document.querySelector('h1')?.focus();
 }
 
+/** Some parts depend on whether this browser can copy an image. */
+function offered(id: string): boolean {
+  if (id === 'copy-photo' || id === 'paste-hint') return copiesImages();
+  return id !== 'save-hint' || !copiesImages();
+}
+
 function render(state: State, checking: boolean): void {
   for (const id of PARTS) {
-    const offered = id !== 'copy-photo' || copiesImages();
-    element(id).hidden = !offered || !SHOWN[state].includes(id);
+    element(id).hidden = !offered(id) || !SHOWN[state].includes(id);
   }
   const busy = checking || state === 'loading';
   for (const id of BUTTONS) element<HTMLButtonElement>(id).disabled = busy;

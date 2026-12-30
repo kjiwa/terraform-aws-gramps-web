@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
-const ORIGIN = 'http://share.test';
+// https: the image clipboard exists only on a secure origin, as the site is.
+const ORIGIN = 'https://share.test';
 const HTML = readFileSync(
   resolve(import.meta.dirname, '../../dist/e2e-share/pages/share/generated/index.html'),
   'utf-8',
@@ -74,8 +75,7 @@ async function device(
       const clipboard = navigator.clipboard;
       window.nativeClipboard = clipboard;
       const writeText = (text: string) => Promise.resolve(void window.copied.push(text));
-      // The insecure test origin has no clipboard of its own.
-      stub('clipboard', { writeText, write: clipboard?.write.bind(clipboard) });
+      stub('clipboard', { writeText, write: clipboard.write.bind(clipboard) });
       if (!images) Object.defineProperty(window, 'ClipboardItem', { value: undefined });
       stub('canShare', sheet ? (data: ShareData) => files || !data.files : undefined);
       stub(
@@ -286,18 +286,14 @@ test('gives up on a sign-in check that never answers', async ({ page }) => {
 });
 
 test('copies the photo as a PNG and the text as the post', async ({ browser }) => {
-  // A real image clipboard needs a secure origin and the permission to use it.
-  const secure = ORIGIN.replace('http:', 'https:');
+  // Reading the image back needs the permission to.
   const context = await browser.newContext({
     permissions: ['clipboard-read', 'clipboard-write'],
   });
   const page = await context.newPage();
   await device(page);
-  await page.route(`${secure}/_share/`, (route) =>
-    route.fulfill({ contentType: 'text/html', body: HTML }),
-  );
-  await page.route(`${secure}/api/**`, signedInApi);
-  await page.goto(LINK.replace(ORIGIN, secure));
+  await serve(page);
+  await page.goto(LINK);
   await copyPhoto(page).click();
   await expect(page.getByRole('status')).toHaveText('Photo copied. Paste it into the chat.');
   const copied = await page.evaluate(async () => {
@@ -333,6 +329,16 @@ test('leaves only saving the photo where images cannot be copied', async ({ page
   await expect(image(page)).toBeVisible();
   await expect(copyPhoto(page)).toBeHidden();
   await expect(page.getByRole('link', { name: 'Save photo' })).toBeVisible();
+});
+
+test('asks for the saved photo where it can be neither shared nor copied', async ({ page }) => {
+  await device(page, { files: false, images: false });
+  await serve(page);
+  await page.goto(LINK);
+  await expect(
+    page.getByText('Save the photo and send it in the chat, then paste the text under it.'),
+  ).toBeVisible();
+  await expect(page.getByText('Paste the photo into the chat')).toBeHidden();
 });
 
 test('renders the next link opened in the same tab', async ({ page }) => {

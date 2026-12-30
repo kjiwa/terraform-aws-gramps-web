@@ -91,7 +91,6 @@ describe('authorizedFetch', () => {
   });
 
   it.each([
-    ['answers 429', answers(429)],
     ['answers 500', answers(500)],
     ['answers 502', answers(502)],
     ['answers 503', answers(503)],
@@ -141,6 +140,26 @@ describe('confirmSession', () => {
     signIn();
     fetchMock.mockResolvedValue(new Response('', { status }));
     await expect(confirmSession()).rejects.toThrow(SignedOut);
+  });
+
+  it.each([
+    ['is taken', 200, 'resolves'],
+    ['is refused again', 429, 'rejects'],
+  ])('tries once more a second after a 429, and the second %s', async (_name, status, outcome) => {
+    vi.useFakeTimers();
+    signIn();
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 429 }));
+    fetchMock.mockResolvedValue(Response.json({ access_token: 'new' }, { status }));
+    const settled = confirmSession().then(
+      () => 'resolves',
+      (error: unknown) => (error instanceof SignedOut ? 'signed out' : 'rejects'),
+    );
+    await vi.advanceTimersByTimeAsync(999);
+    expect(calls(REFRESH)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await settled).toBe(outcome);
+    expect(calls(REFRESH)).toHaveLength(2);
+    vi.useRealTimers();
   });
 
   it('gives up on a server that never answers, not as signed out', async () => {

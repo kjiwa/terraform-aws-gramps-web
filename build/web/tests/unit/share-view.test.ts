@@ -62,6 +62,15 @@ describe('show', () => {
     expect(copy().actions).toEqual(['Share', 'Copy text']);
   });
 
+  it('asks for the saved photo where it cannot be copied', () => {
+    clipboard(false);
+    show('unsupported');
+    expect(copy()).toEqual({
+      paragraphs: ['Save the photo and send it in the chat, then paste the text under it.'],
+      actions: ['Copy text'],
+    });
+  });
+
   it.each<State>(['loading', 'text-share', 'text-copy'])(
     'holds the place of an unread post while checking for %s',
     (layout) => {
