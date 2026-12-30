@@ -2,7 +2,7 @@
 
 A Terraform module that runs [Gramps Web](https://www.grampsweb.org/), the web app for the Gramps genealogy program, on AWS for a few tens of dollars a month. It is an independent project, unofficial and not affiliated with or endorsed by the Gramps project.
 
-The module serves one shape: a single instance with the database on SQLite on an EBS volume and media in S3. The instance is Spot or On-Demand, behind CloudFront, and backs up locally, to a second region, or to a second AWS account. Optional parts are an AI chat assistant on Amazon Bedrock and an operational [status page](docs/status-page.md), served by [terraform-aws-status-page](https://github.com/kjiwa/terraform-aws-status-page). Gramps Web supports a single API replica, so there is no multi-instance mode.
+The module serves one shape: a single instance with the database on SQLite on an EBS volume and media in S3. The instance is Spot or On-Demand, behind CloudFront, and backs up locally, to a second region, or to a second AWS account. Optional parts are an AI chat assistant on Amazon Bedrock, a [weekly share post](#weekly-share-post) sent by email, and an operational [status page](docs/status-page.md), served by [terraform-aws-status-page](https://github.com/kjiwa/terraform-aws-status-page). Gramps Web supports a single API replica, so there is no multi-instance mode.
 
 Required inputs are `primary_domain`, `alert_email`, `repo_url`, and `source_branch`. Everything else has a default; the [module reference](#module-reference) lists them with their costs.
 
@@ -16,7 +16,7 @@ flowchart LR
   r53[Route 53] -.-> cf
   acm[ACM certificates] -.-> cf
   cf -->|app and API, HTTPS| asg
-  cf -->|error pages, privacy page, status shell| s3web[(S3 static site)]
+  cf -->|error, privacy and share pages, status shell| s3web[(S3 static site)]
   cf -->|/_status| statuslambda[Status Lambda]
   subgraph asg[Auto Scaling group, one instance]
     ec2[EC2 Spot or On-Demand]
@@ -36,6 +36,9 @@ flowchart LR
   avail[Availability Lambda] -.-> cf
   avail --> logs[(CloudWatch logs)]
   statuslambda --> logs
+  schedule[EventBridge Scheduler] -.->|optional weekly post| notifier[Notifier Lambda]
+  notifier -.->|reads the tree| cf
+  notifier -.-> ses[SES email]
 ```
 
 The status page and the availability recorder come from [terraform-aws-status-page](https://github.com/kjiwa/terraform-aws-status-page). The availability Lambda probes the site every minute and records outages and their causes. The status Lambda reads that history, so the page can show uptime and Spot reclaims.
@@ -213,9 +216,68 @@ A reply that comes back to `alert_email` as forwarded mail was not sent on: it w
 
 **Turn a provider off.** Remove it from `oidc` and apply, which deletes its secret parameter, then deploy.
 
+## Weekly share post
+
+`notifications` emails the people who post for the family a post ready to share. The email holds the post, "Open to share", which opens it with its photo, and "Share text only". The post has an archive photo of someone who has died, the dates falling before the next share day, and what was added since the last one. A post with nothing in it is not sent.
+
+```hcl
+notifications = {
+  enabled  = true
+  timezone = "America/Toronto"
+  share_post = {
+    recipients = ["poster@example.org"]
+    roots      = ["I0000", "I0001"]
+  }
+}
+```
+
+`recipients` should be relatives with accounts: the [privacy page](#sign-in-providers) says the tree is shown to no one else. `roots` are Gramps IDs. The post covers everyone who shares an ancestor with one of them, and their partners; private records are always left out, as is anyone whose death is recorded privately. `event_types` picks the dates listed: `Birth` (the default), `Marriage` for wedding anniversaries, and `Death`. Birthdays and anniversaries are those of the living unless `include_deceased`, which `Death` requires. The [module reference](#module-reference) covers the share days, hour and time zone.
+
+**Turn it on.**
+
+1. Set `notifications` and apply.
+2. Deploy `web`, which publishes the share page, and `gramps`, after which the proxy marks the notifier's sign-ins and the [Activity card](docs/status-page.md#activity-card) leaves the accepted ones out of its sign-in count:
+
+   ```sh
+   scripts/deploy.sh --root <root> web
+   scripts/deploy.sh --root <root> gramps
+   ```
+
+3. In Gramps Web, create the user `notifier` with the Member role and the password held in the parameter that the `notifier_password_ssm_path` output names. A full name such as "Weekly post" says on the Activity card what the account is.
+
+   ```sh
+   aws ssm get-parameter --with-decryption --query Parameter.Value --output text \
+     --name /gramps-web/<env>/notifier-password
+   ```
+
+Until that user exists, each run fails and the alert topic is told.
+
+**Preview.** This sends the post for a date to `recipients`; a failure shows in the output. The read timeout outlasts the function's two minutes, so the CLI never retries a slow run into a second email:
+
+```sh
+aws lambda invoke --function-name gramps-web-notifier \
+  --cli-read-timeout 150 --cli-binary-format raw-in-base64-out \
+  --payload '{"mode":"share","date":"YYYY-MM-DD"}' /dev/stdout
+```
+
+**Sharing.** "Open to share" opens the page at the `share_url` output.
+
+| Browser | What to do |
+|---|---|
+| Android, and others that share files | Share sends the photo and the text together. |
+| iPhone and iPad | Share sends the photo and copies the caption, to paste under it. |
+| One that cannot share files | Save the photo, and use the text-only link. |
+| Signed out | Sign in, then open the emailed link again. |
+
+**Privacy.** Only the page's shell is public. The post travels in the link's fragment, which the browser never sends to the server, so anyone with the link can read it; the photo needs the reader's own sign-in. "Share text only" puts the post in a `wa.me` address, which hands it to WhatsApp.
+
+**Failures.** A failed run, and a schedule that cannot invoke the function, both reach the alert topic. Nothing is retried, so a post is never sent twice.
+
+**Billed.** One Lambda run and one email per share day, one CloudWatch alarm per month and one standard SSM parameter.
+
 ## Sleeping the site
 
-`active = false` stops the instance and the canary alarms and keeps all data. Public IPv4, KMS keys, the Route 53 zone, ECR, EBS, and the origin certificate keep billing; the `active` input in the [module reference](#module-reference) gives the amount. Setting it back to `true` and applying wakes the site in about five minutes.
+`active = false` stops the instance and the canary alarms and keeps all data. Public IPv4, KMS keys, the Route 53 zone, ECR, EBS, and the origin certificate keep billing; the `active` input in the [module reference](#module-reference) gives the amount. Setting it back to `true` and applying wakes the site in about five minutes. The weekly share post is paused while the site is asleep.
 
 ## Release branches
 
@@ -223,9 +285,9 @@ CodePipeline and CodeBuild pull `build/` and `scripts/` from `repo_url` on `sour
 
 ```hcl
 module "gramps_web" {
-  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.19.1"
+  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.20.0"
   repo_url      = "https://github.com/<you>/terraform-aws-gramps-web"
-  source_branch = "release-1.19"
+  source_branch = "release-1.20"
   # ...
 }
 ```
@@ -263,7 +325,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
    terraform init
    terraform apply -target=module.gramps_web.aws_codeconnections_connection.github \
      -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.19
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.20
    ```
 
 4. Approve it: in the console, open Developer Tools, Settings, Connections, update the pending `gramps-web` connection, and install the GitHub app on your fork.
@@ -272,7 +334,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
 
    ```sh
    terraform apply -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.19
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.20
    ```
 
    The first apply in a new account can fail while the Auto Scaling group launches its first instance ("Authentication Failure"); re-running the apply succeeded in testing. The status page at `/_status` is off by default: set `status = { enabled = true }` on the module (`min_role` picks who may view it) after raising the account's Lambda concurrency quota (see the `status` input).
@@ -289,9 +351,9 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
 ## Security and limits
 
 - CloudFront reaches the origin over HTTPS with an ACM exportable certificate for `origin.<primary_domain>`, which the instance exports at deploy time. The origin security group admits only the CloudFront origin-facing prefix list on port 443, which every CloudFront distribution shares, so CloudFront also sends a secret in `X-Origin-Verify`; see [Origin secret](#origin-secret). The app never receives it, and on-instance health checks use a loopback-only listener.
-- CloudFront adds HSTS (one year, no subdomains or preload), `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`, a `frame-ancestors 'self'` CSP and `X-Robots-Tag: noindex` to the app, its static assets, the error pages and the privacy page. The status page and `additional_cache_behaviors` set their own. `noindex` keeps the site out of search results; there is no `robots.txt` disallow, because a crawler that may not fetch a page never sees its `noindex`.
+- CloudFront adds HSTS (one year, no subdomains or preload), `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`, a `frame-ancestors 'self'` CSP and `X-Robots-Tag: noindex` to the app, its static assets, the error pages, the privacy page and the share page. The status page and `additional_cache_behaviors` set their own. `noindex` keeps the site out of search results; there is no `robots.txt` disallow, because a crawler that may not fetch a page never sees its `noindex`.
 - Instance metadata allows a hop limit of 2, so the app containers can read the instance role's credentials (S3 media, Bedrock, SSM parameters, the data volume, the EIP). This is an accepted risk of running the containers on the host's bridge network: any code that runs in the app container is trusted with the role. Narrowing it means giving the containers a role of their own (or a credential proxy) in place of the host role, and is not done here.
-- SES starts in the sandbox in a new account. Invite and reset emails, and mail forwarded from the privacy contact address, reach only verified recipients until you request production access.
+- SES starts in the sandbox in a new account. Invite and reset emails, the weekly share post, and mail forwarded from the privacy contact address reach only verified recipients until you request production access.
 - One deployment per account: resource names are fixed, and `env` namespaces only SSM parameters and CodeDeploy.
 - `prevent_destroy` on the data volume and media bucket makes `terraform destroy` stop by design; [docs/teardown.md](docs/teardown.md) lists the steps. The audit trail bucket is Object-Locked for a year by default, which blocks teardown of a trial.
 
@@ -307,7 +369,7 @@ output "gramps_web" {
 
 | Script | Purpose |
 |---|---|
-| `scripts/deploy.sh` | Build and roll out the app (`gramps`) or the error and privacy pages (`web`). |
+| `scripts/deploy.sh` | Build and roll out the app (`gramps`) or the error, privacy and share pages (`web`). |
 | `scripts/backup.sh` | On-demand snapshot or AWS Backup recovery point, and backup status. |
 | `scripts/restore.sh` | Every restore path, and the pre-lock restore drill. |
 | `scripts/azmove.sh` | Move or re-key the data volume. |
@@ -376,6 +438,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | llm | AI chat assistant on Bedrock (object); off unless enabled, and billed per token when on. model\_id is the Bedrock model or inference-profile ID without the bedrock: prefix; region is the invocation region (empty for the module's region). max\_requests, max\_tokens and max\_context\_length bound each chat run; system\_prompt overrides the agent prompt. hourly\_token\_alarm is the token count per hour that alarms to alert\_email, 0 to disable. | ```object({ enabled = optional(bool, false) model_id = optional(string, "us.anthropic.claude-haiku-4-5-20251001-v1:0") region = optional(string, "") max_requests = optional(number, 15) max_tokens = optional(number, 200000) max_context_length = optional(number, 50000) system_prompt = optional(string, "") hourly_token_alarm = optional(number, 3000000) })``` | `{}` | no |
 | media\_bucket\_name | S3 bucket name for media (string, globally unique), or empty to derive gramps-web-media-<account-id>. | `string` | `""` | no |
 | monthly\_budget\_usd | Monthly budget in USD (number) that the status page cost panel compares spend against. Set the alerting budget itself in keel's finops module. | `number` | `50` | no |
+| notifications | Email notices about the family tree (object); off unless enabled. share\_post sends recipients, on each of its days at hour, one email holding a post to share with the family: an archive photo, the event\_types (Birth, Marriage, Death) falling before the next share day for the families of roots (Gramps IDs, their relatives and partners), and what was added since the last one; enabled requires it. include\_deceased lists the dead too, and Death requires it. Private records are left out, and so is anyone whose death event, or reference to it, is private. timezone is an IANA name that EventBridge Scheduler checks at apply; hour and the post's dates are read in it. Create the Gramps Web user notifier with the Member role and the password held in the SSM parameter that the notifier\_password\_ssm\_path output names. Billed: one Lambda run and one email per share day, one CloudWatch alarm per month and one standard SSM parameter. The share page at /\_share/ is public and holds no data; it appears at the next scripts/deploy.sh web, and from the next scripts/deploy.sh gramps the proxy marks the notifier's requests, so the status page's activity card leaves its accepted sign-ins out of the sign-in count. | ```object({ enabled = optional(bool, false) timezone = optional(string, "UTC") hour = optional(number, 8) include_deceased = optional(bool, false) event_types = optional(list(string), ["Birth"]) share_post = optional(object({ recipients = list(string) roots = list(string) days = optional(list(string), ["SUN"]) })) })``` | `{}` | no |
 | oidc | Sign-in with Google and Microsoft (object); each provider is off unless its client\_id is set. No AWS cost, and password sign-in stays on. Each set provider's client secret must be put into its SSM parameter (/gramps-web/<env>/oidc-<provider>-client-secret) before the next deploy, which fails while it holds the placeholder. An identity not linked to an existing account creates a disabled account that an owner approves. | ```object({ google = optional(object({ client_id = string })) microsoft = optional(object({ client_id = string })) })``` | `{}` | no |
 | origin\_secret | Value CloudFront sends to the origin in X-Origin-Verify (string of 32 to 64 letters and digits), or null (the default) to generate one that never changes. Set it only to rotate (README, "Origin secret"). | `string` | `null` | no |
 | origin\_secret\_enforce | Whether the origin proxy answers 403 to a request without a valid X-Origin-Verify (bool). false, the default, only logs the mismatch so that an upgrade can never lock the site out; set true after confirming CloudFront's header arrives (README, "Origin secret"). Takes effect at the next deploy. | `bool` | `false` | no |
@@ -408,11 +471,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | gramps\_pipeline\_name | App CodePipeline name. Run by scripts/deploy.sh gramps, which names it as a constant. |
 | media\_bucket\_arn | S3 media bucket ARN. Read by scripts/backup.sh run and scripts/restore.sh drill, which pass it to `aws backup start-backup-job --resource-arn`. |
 | media\_bucket\_name | S3 media bucket name. Read by scripts/media.sh and scripts/restore.sh drill. |
+| notifier\_password\_ssm\_path | SSM SecureString parameter holding the password to give the Gramps Web user notifier (var.notifications), or null when notifications are off. |
 | oidc\_callback\_urls | Redirect URI to register with each sign-in provider (var.oidc), listed for every provider because a client is made before its ID exists. |
 | primary\_distribution\_arn | CloudFront distribution ARN for the primary site. Scope an additional\_origins S3 bucket policy to it. |
 | primary\_distribution\_id | CloudFront distribution ID for the primary site (manual invalidations). |
 | primary\_domain | Primary domain the site is served from (var.primary\_domain). Read by scripts/media.sh to reach the app API. |
 | privacy\_url | URL of the public privacy page (var.privacy\_contact\_email), or null when it is off. The privacy policy link to enter for a sign-in provider's client. |
 | region | Region the module deploys into. Read by the operator scripts for every AWS call. |
+| share\_url | URL of the weekly post's share page (var.notifications.share\_post), or null when it is off. |
 | status\_url | Authenticated operational status page URL (https://<primary\_domain>/\_status). Requires signing in to Gramps Web at a role >= status.min\_role. Null when status.enabled is false. |
 <!-- END_TF_DOCS -->

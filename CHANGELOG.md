@@ -2,6 +2,24 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.20.0] - 2026-12-29
+
+### Added
+
+- `notifications` (off by default) emails a [weekly share post](README.md#weekly-share-post): an archive photo, upcoming birthdays and, if set, anniversaries and remembrances, and what was added to the tree.
+- The share page at `/_share/`, which shares the post and its photo from a phone.
+- The `notifier_password_ssm_path` and `share_url` outputs.
+
+### Changed
+
+- With `notifications` on, the [Activity card](docs/status-page.md#activity-card) leaves the weekly post's accepted sign-ins out of its sign-in count, and that row's caption says so; a refused one still counts as failed.
+- The function that serves the privacy page's index now serves any `/_<name>` page, and `additional_cache_behaviors` must not overlap `/_share*`.
+
+### Upgrade
+
+- Move the module ref to `v1.20.0` and `source_branch` to `release-1.20`. `terraform init`, then apply; no deploy is needed. With `notifications` unset the plan updates the pipeline's source branch and the build projects, with `privacy_contact_email` set the privacy page's CloudFront function, and with the status page on the status function and its environment, which gains an empty `NOTIFIER`. It changes no launch template or Auto Scaling group, so it starts no instance refresh.
+- To turn the post on, follow [Weekly share post](README.md#weekly-share-post): `scripts/deploy.sh --root <root> web` publishes the share page, and `scripts/deploy.sh --root <root> gramps` is needed only for the proxy to mark the notifier's sign-ins.
+
 ## [1.19.1] - 2026-12-29
 
 ### Fixed

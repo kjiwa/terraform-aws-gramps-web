@@ -273,3 +273,69 @@ run "app_and_static_behaviors_carry_the_headers_policy" {
     error_message = "Every behavior on the EC2 origin or the error pages must attach the security headers policy."
   }
 }
+
+run "share_page_is_off_by_default" {
+  command = plan
+  module {
+    source = "./modules/edge"
+  }
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = length(aws_cloudfront_function.share_index) == 0
+    error_message = "Without the share page there must be no rewrite function."
+  }
+  assert {
+    condition = alltrue([
+      for b in aws_cloudfront_distribution.primary.ordered_cache_behavior :
+      !startswith(b.path_pattern, "/_share")
+    ])
+    error_message = "Without the share page no behavior may claim /_share."
+  }
+}
+
+run "share_page_is_served_from_the_static_origin" {
+  command = plan
+  module {
+    source = "./modules/edge"
+  }
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    privacy_page = true
+    share_page   = true
+  }
+
+  assert {
+    condition = one([
+      for b in aws_cloudfront_distribution.primary.ordered_cache_behavior :
+      b.target_origin_id if b.path_pattern == "/_share*"
+    ]) == "errors-s3"
+    error_message = "/_share* must be served from the error-pages bucket."
+  }
+  assert {
+    condition = one([
+      for b in aws_cloudfront_distribution.primary.ordered_cache_behavior :
+      one(b.function_association).event_type if b.path_pattern == "/_share*"
+    ]) == "viewer-request"
+    error_message = "/_share* must run the index rewrite at viewer-request."
+  }
+  assert {
+    condition = (
+      index(aws_cloudfront_distribution.primary.ordered_cache_behavior[*].path_pattern, "/_privacy*") + 1 ==
+      index(aws_cloudfront_distribution.primary.ordered_cache_behavior[*].path_pattern, "/_share*")
+    )
+    error_message = "/_share* must follow /_privacy*."
+  }
+  assert {
+    condition = index(
+      aws_cloudfront_distribution.primary.ordered_cache_behavior[*].path_pattern, "/_share*"
+    ) < index(aws_cloudfront_distribution.primary.ordered_cache_behavior[*].path_pattern, "*.js")
+    error_message = "/_share* must match before the static-asset patterns."
+  }
+}

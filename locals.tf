@@ -48,6 +48,8 @@ locals {
 
   privacy_forward = var.privacy_contact_forward && endswith(lower(var.privacy_contact_email), "@${lower(var.primary_domain)}")
 
+  share_page = var.notifications.enabled && var.notifications.share_post != null
+
   oidc_providers = [for name, provider in var.oidc : name if provider != null]
 
   # Addons baked into the image: the configured list, plus FilterRules when

@@ -19,6 +19,7 @@ MIN_ROLE = os.environ["MIN_ROLE"]
 GRAMPS_WEB_VERSION = os.environ.get("GRAMPS_WEB_VERSION", "")
 USER_ACTIVITY_LOG_GROUP = os.environ.get("USER_ACTIVITY_LOG_GROUP", "")
 OIDC_PROVIDERS = os.environ.get("OIDC_PROVIDERS", "")
+NOTIFIER = os.environ.get("NOTIFIER", "")
 AUTH_TIMEOUT_S = 4
 
 # Upstream's ladder (gramps-web-api). "nobody" is not a real Gramps Web role:
@@ -107,6 +108,7 @@ def user_activity():
         ROLE_NAMES,
         datetime.datetime.now(datetime.UTC),
         providers=[p for p in OIDC_PROVIDERS.split(",") if p],
+        notifier=bool(NOTIFIER),
     )
 
 

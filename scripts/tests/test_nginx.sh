@@ -28,6 +28,7 @@ readonly TAG="gramps-nginx-test-$$"
 readonly CALLBACK="/api/oidc/callback"
 readonly PROVIDER_CODE="provider-auth-code"
 readonly SUBJECT="0b9f6c1e-5a2d-4c7b-9e31-2f4a8d6c1b05"
+readonly UA_NOTIFIER="gramps-web-notifier"
 readonly UA_FIREFOX="Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
 readonly UA_CHROME="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
 readonly UA_EDGE="$UA_CHROME Edg/140.0"
@@ -239,6 +240,8 @@ check_activity() {
   check_client edge "$UA_EDGE"
   check_client chrome "$UA_CHROME"
   check_client safari "$UA_SAFARI"
+  check_client notifier "$UA_NOTIFIER"
+  check_client firefox "$UA_FIREFOX $UA_NOTIFIER"
   check_unlogged
   check_callbacks
   check_refused

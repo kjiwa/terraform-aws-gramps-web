@@ -33,17 +33,20 @@ def user(user_id, name, full_name="", role=3):
 TOKEN = "/api/token/"
 GOOGLE = "/api/oidc/callback/google"
 MICROSOFT = "/api/oidc/callback/microsoft"
+UNCOUNTED = " The weekly post's own sign-ins are not counted."
 BOTH = ("google", "microsoft")
+
+
+def sign_in_line(uri, status, n, client="other"):
+    return {"uri": uri, "status": status, "client": client, "n": str(n)}
 
 
 def fake_logs(last=(), sign_ins=(), state="Complete"):
     """A Logs client answering the two queries from (user, last) and
-    (uri, status, n)."""
+    (uri, status, n[, client])."""
     results = {
         activity.LAST_ACTIVE_QUERY: [{"user": u, "last": at} for u, at in last],
-        activity.SIGN_IN_QUERY: [
-            {"uri": uri, "status": s, "n": str(n)} for uri, s, n in sign_ins
-        ],
+        activity.SIGN_IN_QUERY: [sign_in_line(*line) for line in sign_ins],
     }
     client = mock.MagicMock()
     client.start_query.side_effect = lambda **kw: {"queryId": kw["queryString"]}
@@ -66,13 +69,17 @@ def respond(body):
     return resp
 
 
-def collect(client=None, users=(), token="tok", providers=(), **urlopen):
+def collect(
+    client=None, users=(), token="tok", providers=(), notifier=False, **urlopen
+):
     urlopen = urlopen or {"return_value": respond(list(users))}
     with (
         mock.patch.object(activity, "logs_client", return_value=client or fake_logs()),
         mock.patch.object(activity.urllib.request, "urlopen", **urlopen) as m,
     ):
         configured = {"providers": providers} if providers else {}
+        if notifier:
+            configured["notifier"] = True
         facts = activity.collect(GROUP, token, SITE_URL, ROLE_NAMES, NOW, **configured)
     return facts, m
 
@@ -124,6 +131,33 @@ def test_only_successful_refreshes_of_a_known_user_count_as_activity():
     assert 'uri = "/api/token/refresh/"' in activity.LAST_ACTIVE_QUERY
     assert 'status = "200"' in activity.LAST_ACTIVE_QUERY
     assert 'user != "-"' in activity.LAST_ACTIVE_QUERY
+
+
+@pytest.mark.parametrize("query", ["LAST_ACTIVE_QUERY", "SIGN_IN_QUERY"])
+def test_no_query_filters_on_the_client_a_request_names(query):
+    assert "filter client" not in getattr(activity, query)
+
+
+@pytest.mark.parametrize("notifier", [True, False])
+def test_a_refused_sign_in_marked_notifier_counts_as_failed(notifier):
+    client = fake_logs(sign_ins=[(TOKEN, "403", 3, "notifier")])
+    _, failed = sign_in_rows(client=client, notifier=notifier)
+    assert failed["value"] == 3
+
+
+@pytest.mark.parametrize("notifier, expected", [(True, 9), (False, 11)])
+def test_an_accepted_notifier_sign_in_is_left_out_only_with_a_notifier(
+    notifier, expected
+):
+    client = fake_logs(sign_ins=[(TOKEN, "200", 9), (TOKEN, "200", 2, "notifier")])
+    accepted, _ = sign_in_rows(client=client, notifier=notifier)
+    assert accepted["value"] == expected
+
+
+def test_a_provider_sign_in_marked_notifier_is_counted():
+    client = fake_logs(sign_ins=[(GOOGLE, "302", 2, "notifier")])
+    accepted, _ = sign_in_rows(client=client, providers=("google",), notifier=True)
+    assert accepted["value"] == 2
 
 
 def test_user_row_shows_the_last_date_and_role():
@@ -226,8 +260,16 @@ def test_without_providers_the_rows_are_password_only():
         sign_ins=[(TOKEN, "200", 12), (TOKEN, "403", 3), (TOKEN, "429", 7)]
     )
     assert sign_in_rows(client=client) == [
-        row("Sign-ins in 30 days", 12, "Password sign-ins the site accepted."),
-        row("Failed sign-ins in 30 days", 3, "Password sign-ins the site refused."),
+        row(
+            "Sign-ins in 30 days",
+            12,
+            "Password sign-ins the site accepted.",
+        ),
+        row(
+            "Failed sign-ins in 30 days",
+            3,
+            "Password sign-ins the site refused.",
+        ),
     ]
 
 
@@ -311,7 +353,11 @@ def test_a_probed_callback_leaves_the_password_rows_alone():
     )
     assert sign_in_rows(client=client) == [
         row("Sign-ins in 30 days", 9, "Password sign-ins the site accepted."),
-        row("Failed sign-ins in 30 days", 1, "Password sign-ins the site refused."),
+        row(
+            "Failed sign-ins in 30 days",
+            1,
+            "Password sign-ins the site refused.",
+        ),
     ]
 
 
@@ -330,10 +376,30 @@ def test_caption_counts_group_thousands_like_the_values():
     )
 
 
+def test_the_weekly_post_is_not_mentioned_on_a_site_without_one():
+    facts, _ = collect(providers=BOTH)
+    assert not any(UNCOUNTED in r.get("caption", "") for r in facts["rows"])
+
+
+def test_with_the_notifier_only_the_accepted_caption_says_it_is_not_counted():
+    assert [r["caption"] for r in sign_in_rows(notifier=True)] == [
+        "Password sign-ins the site accepted." + UNCOUNTED,
+        "Password sign-ins the site refused.",
+    ]
+
+
+def test_with_the_notifier_only_the_accepted_split_caption_says_it():
+    assert [r["caption"] for r in sign_in_rows(providers=BOTH, notifier=True)] == [
+        "Accepted by the site: 0 by password, 0 with Google, 0 with Microsoft."
+        + UNCOUNTED,
+        "Refused or failed: 0 by password, 0 with Google, 0 with Microsoft.",
+    ]
+
+
 def test_sign_in_query_covers_password_and_provider_lines():
     assert 'uri = "/api/token/"' in activity.SIGN_IN_QUERY
     assert 'uri like "/api/oidc/callback/"' in activity.SIGN_IN_QUERY
-    assert "by uri, status" in activity.SIGN_IN_QUERY
+    assert "by uri, status, client" in activity.SIGN_IN_QUERY
 
 
 def test_users_request_carries_the_callers_token():

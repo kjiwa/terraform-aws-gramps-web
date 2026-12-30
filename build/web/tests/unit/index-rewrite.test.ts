@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 /**
- * The CloudFront function behind /_privacy* (modules/edge/privacy.tf). The
+ * The CloudFront function behind the static pages' behaviors (modules/edge). The
  * cloudfront-js runtime takes one script with a global handler and no exports,
  * so the test evaluates the file as that runtime would.
  */
@@ -19,13 +19,28 @@ const handler = runInNewContext(`${source}; handler`) as (event: { request: { ur
 const rewrite = (uri: string): string => handler({ request: { uri } }).uri;
 
 describe('index_rewrite', () => {
-  it('serves the page for the directory URL, with or without the slash', () => {
-    expect(rewrite('/_privacy')).toBe('/_privacy/index.html');
-    expect(rewrite('/_privacy/')).toBe('/_privacy/index.html');
-  });
+  it.each(['privacy', 'share'])(
+    'serves the %s page for the directory URL, with or without the slash',
+    (name) => {
+      expect(rewrite(`/_${name}`)).toBe(`/_${name}/index.html`);
+      expect(rewrite(`/_${name}/`)).toBe(`/_${name}/index.html`);
+    },
+  );
 
-  it('leaves every other path under the behavior alone', () => {
-    expect(rewrite('/_privacy/index.html')).toBe('/_privacy/index.html');
-    expect(rewrite('/_privacyfoo')).toBe('/_privacyfoo');
+  it.each([
+    '/_privacy/index.html',
+    '/_share/index.html',
+    '/_share/x',
+    '/_share//',
+    '/_status/public',
+    '/_Share',
+    '/_share2',
+    '/_share-x',
+    '/_share.js',
+    '/_',
+    '/share',
+    '/x/_share',
+  ])('leaves %s alone', (uri) => {
+    expect(rewrite(uri)).toBe(uri);
   });
 });

@@ -1,8 +1,8 @@
 function handler(event) {
   var request = event.request;
-  var uri = request.uri;
-  if (uri === '/_privacy' || uri === '/_privacy/') {
-    request.uri = '/_privacy/index.html';
+  var page = /^\/_([a-z]+)\/?$/.exec(request.uri);
+  if (page) {
+    request.uri = '/_' + page[1] + '/index.html';
   }
   return request;
 }

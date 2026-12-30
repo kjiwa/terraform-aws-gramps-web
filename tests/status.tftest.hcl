@@ -150,3 +150,30 @@ run "oidc_providers_reach_the_plugin" {
     error_message = "The plugin must be told which providers are configured."
   }
 }
+
+run "no_notifier_tells_the_plugin_of_none" {
+  command = plan
+  module {
+    source = "./modules/status"
+  }
+
+  assert {
+    condition     = local.notifier_env == ""
+    error_message = "The plugin must see no weekly post."
+  }
+}
+
+run "the_notifier_reaches_the_plugin" {
+  command = plan
+  module {
+    source = "./modules/status"
+  }
+  variables {
+    notifier = true
+  }
+
+  assert {
+    condition     = local.notifier_env == "1"
+    error_message = "The plugin must be told the weekly post signs in."
+  }
+}

@@ -10,3 +10,15 @@ resource "aws_cloudfront_function" "privacy_index" {
   publish = true
   code    = file("${path.module}/functions/index_rewrite.js")
 }
+
+# The weekly post's share page (build/web/src/share), served the same way by the
+# /_share* behavior.
+resource "aws_cloudfront_function" "share_index" {
+  count = var.share_page ? 1 : 0
+
+  name    = "gramps-web-share-index-rewrite"
+  runtime = "cloudfront-js-2.0"
+  comment = "Serve _share/index.html for /_share and /_share/"
+  publish = true
+  code    = file("${path.module}/functions/index_rewrite.js")
+}

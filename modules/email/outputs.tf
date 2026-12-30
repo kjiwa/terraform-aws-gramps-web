@@ -13,6 +13,11 @@ output "smtp_password_ssm_path" {
   value       = aws_ssm_parameter.smtp_password.name
 }
 
+output "identity_arn" {
+  description = "ARN of the SES sending identity."
+  value       = aws_sesv2_email_identity.this.arn
+}
+
 output "from_address" {
   description = "Default From address for outbound mail."
   value       = local.from_address

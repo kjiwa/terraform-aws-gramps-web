@@ -17,6 +17,7 @@ variables {
   privacy_contact    = ""
   oidc_providers     = []
   user_activity      = false
+  share_page         = false
   errors_bucket_name = "example-org-error-pages"
   errors_bucket_arn  = "arn:aws:s3:::example-org-error-pages"
   distribution_id    = "E0000000000000"
@@ -61,5 +62,36 @@ run "privacy_page_facts_reach_the_build" {
       USER_ACTIVITY         = "true"
     }
     error_message = "The build must receive the domain, the contact address, the providers that are on and the activity switch."
+  }
+}
+
+run "share_page_off_is_left_out_of_the_build" {
+  command = plan
+  module {
+    source = "./modules/web-build"
+  }
+
+  assert {
+    condition = alltrue([
+      for v in aws_codebuild_project.web.environment[0].environment_variable : v.name != "SHARE_PAGE"
+    ])
+    error_message = "Without the share page the build must not publish one."
+  }
+}
+
+run "share_page_reaches_the_build" {
+  command = plan
+  module {
+    source = "./modules/web-build"
+  }
+  variables {
+    share_page = true
+  }
+
+  assert {
+    condition = one([
+      for v in aws_codebuild_project.web.environment[0].environment_variable : v.value if v.name == "SHARE_PAGE"
+    ]) == "1"
+    error_message = "With the share page on, the build must be told to publish it."
   }
 }

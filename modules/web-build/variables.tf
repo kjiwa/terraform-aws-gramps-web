@@ -39,6 +39,11 @@ variable "user_activity" {
   type        = bool
 }
 
+variable "share_page" {
+  description = "Whether to build and publish the weekly post's share page, from SHARE_PAGE."
+  type        = bool
+}
+
 variable "errors_bucket_name" {
   description = "Name of the error-pages S3 bucket to publish to (module.edge's errors_bucket_name output)."
   type        = string

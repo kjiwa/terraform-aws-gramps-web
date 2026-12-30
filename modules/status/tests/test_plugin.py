@@ -137,7 +137,10 @@ def test_activity_section_passes_the_callers_token(no_token):
     assert site_url == "https://gramps.example.org"
     assert role_names[4] == "owner"
     assert now.tzinfo is not None
-    assert collect.call_args.kwargs == {"providers": ["google", "microsoft"]}
+    assert collect.call_args.kwargs == {
+        "providers": ["google", "microsoft"],
+        "notifier": False,
+    }
 
 
 def test_no_oidc_providers_reach_collect_as_an_empty_list():
@@ -146,7 +149,17 @@ def test_no_oidc_providers_reach_collect_as_an_empty_list():
         mock.patch.object(plugin.activity, "collect") as collect,
     ):
         plugin.sections()["activity"]()
-    assert collect.call_args.kwargs == {"providers": []}
+    assert collect.call_args.kwargs["providers"] == []
+
+
+@pytest.mark.parametrize(("value", "expected"), [("", False), ("1", True)])
+def test_the_notifier_setting_reaches_collect(value, expected):
+    with (
+        mock.patch.object(plugin, "NOTIFIER", value),
+        mock.patch.object(plugin.activity, "collect") as collect,
+    ):
+        plugin.sections()["activity"]()
+    assert collect.call_args.kwargs["notifier"] is expected
 
 
 def test_activity_section_is_absent_without_a_log_group():

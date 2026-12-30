@@ -39,6 +39,10 @@ SIGN_IN_ROWS = (
         "Refused or failed",
     ),
 )
+# The weekly post signs in as a user; the proxy marks its lines by User-Agent. Any client
+# can send that, so only an accepted password sign-in is ever left out.
+NOTIFIER_CLIENT = "notifier"
+UNCOUNTED = "The weekly post's own sign-ins are not counted."
 
 # The proxy's log line (build/app/bundle/nginx.conf).
 PARSE_LINE = 'parse @message "* * * user=* client=*" as at, uri, status, user, client'
@@ -51,7 +55,7 @@ LAST_ACTIVE_QUERY = (
 SIGN_IN_QUERY = (
     f"{PARSE_LINE}"
     f' | filter uri = "{TOKEN_PATH}" or uri like "{CALLBACK_PATH}"'
-    " | stats count(*) as n by uri, status"
+    " | stats count(*) as n by uri, status, client"
 )
 
 ACTIVE_CAPTION = (
@@ -76,9 +80,9 @@ def logs_client():
     return _logs
 
 
-def collect(log_group, token, site_url, role_names, now, providers=()):
+def collect(log_group, token, site_url, role_names, now, providers=(), notifier=False):
     """The card's Facts dict; a failed query raises, a failed user list does not."""
-    last_active, sign_ins = read_log(log_group, now)
+    last_active, sign_ins = read_log(log_group, now, notifier)
     users = fetch_users(token, site_url)
     active, inactive = (
         ([USERS_UNAVAILABLE], [])
@@ -88,13 +92,13 @@ def collect(log_group, token, site_url, role_names, now, providers=()):
     return {
         "title": "Activity",
         "rows": window_rows(last_active, now)
-        + sign_in_rows(sign_ins, providers)
+        + sign_in_rows(sign_ins, providers, notifier)
         + active,
         "groups": inactive_groups(inactive),
     }
 
 
-def read_log(log_group, now):
+def read_log(log_group, now, notifier):
     """({user: last active}, sign-in counts) from two concurrent queries."""
     logs = logs_client()
     deadline = time.monotonic() + WAIT_S
@@ -106,7 +110,7 @@ def read_log(log_group, now):
                 (SIGN_IN_QUERY, SIGN_IN_DAYS),
             )
         )
-    return parse_last_active(last.result()), parse_sign_ins(sign_ins.result())
+    return parse_last_active(last.result()), parse_sign_ins(sign_ins.result(), notifier)
 
 
 def run_query(logs, log_group, query, days, now, deadline):
@@ -145,14 +149,18 @@ def parse_last_active(rows):
     }
 
 
-def parse_sign_ins(rows):
-    """Counter of (method, accepted)."""
+def parse_sign_ins(rows, notifier):
+    """Counter of (method, accepted), without the weekly post's own where one runs."""
     counts = collections.Counter()
     for row in rows:
         outcome = sign_in_outcome(row["uri"], row["status"])
-        if outcome:
+        if outcome and not (notifier and weekly_post(row, outcome)):
             counts[outcome] += int(row["n"])
     return counts
+
+
+def weekly_post(row, outcome):
+    return outcome == (PASSWORD, True) and row.get("client") == NOTIFIER_CLIENT
 
 
 def sign_in_outcome(uri, status):
@@ -205,7 +213,7 @@ def window_rows(last_active, now):
     return rows
 
 
-def sign_in_rows(counts, providers):
+def sign_in_rows(counts, providers, notifier):
     """Accepted and failed totals; with providers, each caption splits its total."""
     methods = sign_in_methods(counts, providers)
     rows = []
@@ -214,6 +222,8 @@ def sign_in_rows(counts, providers):
         caption = password_only
         if methods != [PASSWORD]:
             caption = f"{lead_in}: {method_split(by_method)}."
+        if notifier and accepted:
+            caption = f"{caption} {UNCOUNTED}"
         rows.append(
             {
                 "label": f"{label} in {SIGN_IN_DAYS} days",
