@@ -218,7 +218,7 @@ A reply that comes back to `alert_email` as forwarded mail was not sent on: it w
 
 ## Weekly share post
 
-`notifications` emails the people who post for the family a post ready to share. The email holds the post and "Open to share", which opens it on a page that shares or copies it with its photo. Headings are marked for WhatsApp bold. The post has an archive photo of someone who has died, the dates falling before the next share day, and what was added since the last one. A post with nothing in it is not sent.
+`notifications` emails the people who post for the family a post ready to share. The email holds the post and "Open to share", which opens it on a page that shares or copies it with its photo. Headings are marked for WhatsApp bold. The post has an archive photo of someone who has died, the dates falling before the next share day, and what was added since the last one; it can also [ask the family for help](#asking-for-help). A post with nothing in it is not sent.
 
 ```hcl
 notifications = {
@@ -276,6 +276,20 @@ aws lambda invoke --function-name gramps-web-notifier \
 
 **Billed.** One Lambda run and one email per share day, one CloudWatch alarm per month and one standard SSM parameter.
 
+### Asking for help
+
+`share_post.asks` ends each post under "Can you help?" with one request. Each kind listed has a turn, and one with nothing to ask gives its turn to the next. No kind is listed by default.
+
+| Kind | The post asks |
+|---|---|
+| `birthday` | For the birthday of a living person who has no day and month recorded. |
+| `story` | For a story about the person in the archive photo, or another photo of them. |
+| `photo` | For a photo of someone who has died and has none. |
+| `wedding_date` | For the wedding date of a living married couple. |
+| `invitation` | For photos, stories and corrections in general. |
+
+A birth or marriage recorded privately is not asked about, someone with a private photo is not asked for one, and nobody without a name is asked about.
+
 ## Sleeping the site
 
 `active = false` stops the instance and the canary alarms and keeps all data. Public IPv4, KMS keys, the Route 53 zone, ECR, EBS, and the origin certificate keep billing; the `active` input in the [module reference](#module-reference) gives the amount. Setting it back to `true` and applying wakes the site in about five minutes. The weekly share post is paused while the site is asleep.
@@ -286,9 +300,9 @@ CodePipeline and CodeBuild pull `build/` and `scripts/` from `repo_url` on `sour
 
 ```hcl
 module "gramps_web" {
-  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.21.0"
+  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.22.0"
   repo_url      = "https://github.com/<you>/terraform-aws-gramps-web"
-  source_branch = "release-1.21"
+  source_branch = "release-1.22"
   # ...
 }
 ```
@@ -326,7 +340,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
    terraform init
    terraform apply -target=module.gramps_web.aws_codeconnections_connection.github \
      -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.21
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.22
    ```
 
 4. Approve it: in the console, open Developer Tools, Settings, Connections, update the pending `gramps-web` connection, and install the GitHub app on your fork.
@@ -335,7 +349,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
 
    ```sh
    terraform apply -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.21
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.22
    ```
 
    The first apply in a new account can fail while the Auto Scaling group launches its first instance ("Authentication Failure"); re-running the apply succeeded in testing. The status page at `/_status` is off by default: set `status = { enabled = true }` on the module (`min_role` picks who may view it) after raising the account's Lambda concurrency quota (see the `status` input).
@@ -439,7 +453,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | llm | AI chat assistant on Bedrock (object); off unless enabled, and billed per token when on. model\_id is the Bedrock model or inference-profile ID without the bedrock: prefix; region is the invocation region (empty for the module's region). max\_requests, max\_tokens and max\_context\_length bound each chat run; system\_prompt overrides the agent prompt. hourly\_token\_alarm is the token count per hour that alarms to alert\_email, 0 to disable. | ```object({ enabled = optional(bool, false) model_id = optional(string, "us.anthropic.claude-haiku-4-5-20251001-v1:0") region = optional(string, "") max_requests = optional(number, 15) max_tokens = optional(number, 200000) max_context_length = optional(number, 50000) system_prompt = optional(string, "") hourly_token_alarm = optional(number, 3000000) })``` | `{}` | no |
 | media\_bucket\_name | S3 bucket name for media (string, globally unique), or empty to derive gramps-web-media-<account-id>. | `string` | `""` | no |
 | monthly\_budget\_usd | Monthly budget in USD (number) that the status page cost panel compares spend against. Set the alerting budget itself in keel's finops module. | `number` | `50` | no |
-| notifications | Email notices about the family tree (object); off unless enabled. share\_post sends recipients, on each of its days at hour, one email holding a post to share with the family: an archive photo, the event\_types (Birth, Marriage, Death) falling before the next share day for the families of roots (Gramps IDs, their relatives and partners), and what was added since the last one; enabled requires it. include\_deceased lists the dead too, and Death requires it. Private records are left out, and so is anyone whose death event, or reference to it, is private. timezone is an IANA name that EventBridge Scheduler checks at apply; hour and the post's dates are read in it. Create the Gramps Web user notifier with the Member role and the password held in the SSM parameter that the notifier\_password\_ssm\_path output names. Billed: one Lambda run and one email per share day, one CloudWatch alarm per month and one standard SSM parameter. The share page at /\_share/ is public and holds no data; it appears at the next scripts/deploy.sh web, and from the next scripts/deploy.sh gramps the proxy marks the notifier's requests, so the status page's activity card leaves its accepted sign-ins out of the sign-in count. | ```object({ enabled = optional(bool, false) timezone = optional(string, "UTC") hour = optional(number, 8) include_deceased = optional(bool, false) event_types = optional(list(string), ["Birth"]) share_post = optional(object({ recipients = list(string) roots = list(string) days = optional(list(string), ["SUN"]) })) })``` | `{}` | no |
+| notifications | Email notices about the family tree (object); off unless enabled. share\_post sends recipients, on each of its days at hour, one email holding a post to share with the family: an archive photo, the event\_types (Birth, Marriage, Death) falling before the next share day for the families of roots (Gramps IDs, their relatives and partners), and what was added since the last one; enabled requires it. share\_post.asks (birthday, story, photo, wedding\_date, invitation) adds one request of the family to each post, rotating over the listed kinds; an ask alone sends no post. include\_deceased lists the dead too, and Death requires it. Private records are left out, and so is anyone whose death event, or reference to it, is private. timezone is an IANA name that EventBridge Scheduler checks at apply; hour and the post's dates are read in it. Create the Gramps Web user notifier with the Member role and the password held in the SSM parameter that the notifier\_password\_ssm\_path output names. Billed: one Lambda run and one email per share day, one CloudWatch alarm per month and one standard SSM parameter. The share page at /\_share/ is public and holds no data; it appears at the next scripts/deploy.sh web, and from the next scripts/deploy.sh gramps the proxy marks the notifier's requests, so the status page's activity card leaves its accepted sign-ins out of the sign-in count. | ```object({ enabled = optional(bool, false) timezone = optional(string, "UTC") hour = optional(number, 8) include_deceased = optional(bool, false) event_types = optional(list(string), ["Birth"]) share_post = optional(object({ recipients = list(string) roots = list(string) days = optional(list(string), ["SUN"]) asks = optional(list(string), []) })) })``` | `{}` | no |
 | oidc | Sign-in with Google and Microsoft (object); each provider is off unless its client\_id is set. No AWS cost, and password sign-in stays on. Each set provider's client secret must be put into its SSM parameter (/gramps-web/<env>/oidc-<provider>-client-secret) before the next deploy, which fails while it holds the placeholder. An identity not linked to an existing account creates a disabled account that an owner approves. | ```object({ google = optional(object({ client_id = string })) microsoft = optional(object({ client_id = string })) })``` | `{}` | no |
 | origin\_secret | Value CloudFront sends to the origin in X-Origin-Verify (string of 32 to 64 letters and digits), or null (the default) to generate one that never changes. Set it only to rotate (README, "Origin secret"). | `string` | `null` | no |
 | origin\_secret\_enforce | Whether the origin proxy answers 403 to a request without a valid X-Origin-Verify (bool). false, the default, only logs the mismatch so that an upgrade can never lock the site out; set true after confirming CloudFront's header arrives (README, "Origin secret"). Takes effect at the next deploy. | `bool` | `false` | no |

@@ -54,11 +54,12 @@ variable "event_types" {
 }
 
 variable "share_post" {
-  description = "The weekly share post: who is sent it, the Gramps IDs whose families it covers, and its days; null schedules nothing."
+  description = "The weekly share post: who is sent it, the Gramps IDs whose families it covers, its days, and the requests it rotates through; null schedules nothing."
   type = object({
     recipients = list(string)
     roots      = list(string)
     days       = list(string)
+    asks       = list(string)
   })
   default = null
 }

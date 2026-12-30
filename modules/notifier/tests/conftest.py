@@ -88,10 +88,18 @@ class Builder:
         return {"ref": photo, "private": private, "rect": list(rect)}
 
     def family(
-        self, handle, father="", mother="", children=(), events=(), private=False
+        self,
+        handle,
+        father="",
+        mother="",
+        children=(),
+        events=(),
+        private=False,
+        type="Married",
     ):
         self.families[handle] = {
             "handle": handle,
+            "type": type,
             "private": private,
             "father_handle": father,
             "mother_handle": mother,

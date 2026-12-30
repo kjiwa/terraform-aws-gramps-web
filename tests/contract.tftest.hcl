@@ -941,6 +941,7 @@ run "share_post_turns_on_the_notifier_and_the_share_page" {
       share_post = {
         recipients = ["poster@example.net"]
         roots      = ["I0001"]
+        asks       = ["birthday", "story", "photo", "wedding_date", "invitation"]
       }
     }
   }
@@ -1064,6 +1065,44 @@ run "share_post_days_must_not_repeat" {
         recipients = ["poster@example.net"]
         roots      = ["I0001"]
         days       = ["SUN", "SUN"]
+      }
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "share_post_asks_must_be_known" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      enabled = true
+      share_post = {
+        recipients = ["poster@example.net"]
+        roots      = ["I0001"]
+        asks       = ["death_date"]
+      }
+    }
+  }
+  expect_failures = [var.notifications]
+}
+
+run "share_post_asks_must_not_repeat" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    notifications = {
+      enabled = true
+      share_post = {
+        recipients = ["poster@example.net"]
+        roots      = ["I0001"]
+        asks       = ["photo", "photo"]
       }
     }
   }

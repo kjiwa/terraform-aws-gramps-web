@@ -25,6 +25,7 @@ ENV = {
     "RECIPIENTS": "one@example.org, two@example.org",
     "INCLUDE_DECEASED": "false",
     "EVENT_TYPES": "Birth,Marriage",
+    "ASKS": "",
 }
 SHARE = {"mode": "share"}
 FOOTER = (
@@ -161,8 +162,26 @@ def test_only_a_wholly_marked_line_is_bold():
 def test_prints_counts_only(build, capsys):
     run(family(build))
     out = capsys.readouterr().out
-    assert out == "sent the post: 1 people in scope, 3 lines, 2 recipients\n"
+    assert out == "sent the post: 1 people in scope, 3 lines, 2 recipients, no ask\n"
     assert PASSWORD not in out
+
+
+def test_an_ask_is_sent_and_its_kind_logged(build, capsys):
+    page, plain = parts(run(family(build), ASKS="invitation"))
+    line = "Photos, stories and corrections are always welcome."
+    assert f"*Can you help?*\n{line}\n" in plain
+    assert f"<strong>Can you help?</strong><br>\n{line}<br>\n" in page
+    assert capsys.readouterr().out == (
+        "sent the post: 1 people in scope, 5 lines, 2 recipients, ask invitation\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [("", []), ("birthday, story", ["birthday", "story"])],
+)
+def test_the_asks_are_parsed(value, expected):
+    assert config(ASKS=value).asks == expected
 
 
 def test_an_empty_post_sends_nothing(build, capsys):

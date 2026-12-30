@@ -25,6 +25,7 @@ variables {
     recipients = ["poster@example.net", "second@example.net"]
     roots      = ["I0001", "I0002"]
     days       = ["SUN"]
+    asks       = ["birthday", "story"]
   }
 }
 
@@ -87,6 +88,7 @@ run "two_days_at_another_hour_in_a_timezone" {
       recipients = ["poster@example.net"]
       roots      = ["I0001"]
       days       = ["SUN", "WED"]
+      asks       = []
     }
   }
 
@@ -97,6 +99,10 @@ run "two_days_at_another_hour_in_a_timezone" {
   assert {
     condition     = aws_scheduler_schedule.share[0].schedule_expression_timezone == "America/Toronto"
     error_message = "The timezone must reach the schedule."
+  }
+  assert {
+    condition     = aws_lambda_function.this.environment[0].variables.ASKS == ""
+    error_message = "A post without asks must be given none."
   }
 }
 
@@ -120,6 +126,7 @@ run "function_is_told_the_deployment" {
       RECIPIENTS         = "poster@example.net,second@example.net"
       INCLUDE_DECEASED   = "false"
       EVENT_TYPES        = "Birth"
+      ASKS               = "birthday,story"
     })
     error_message = "The function must be given every setting the handler reads."
   }
@@ -213,6 +220,10 @@ run "no_share_post_schedules_nothing_and_may_send_nothing" {
   assert {
     condition     = length(aws_scheduler_schedule.share) == 0
     error_message = "Without a share post there must be no schedule."
+  }
+  assert {
+    condition     = aws_lambda_function.this.environment[0].variables.ASKS == ""
+    error_message = "Without a share post there must be no ask."
   }
   assert {
     condition     = !contains(flatten(data.aws_iam_policy_document.this.statement[*].actions), "ses:SendEmail")

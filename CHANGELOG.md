@@ -2,6 +2,20 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.22.0] - 2026-12-29
+
+### Added
+
+- `notifications.share_post.asks` (empty by default) ends the [weekly share post](README.md#asking-for-help) with one request of the family, the kinds taking turns: a missing birthday, a story, a missing photo, a missing wedding date or a general invitation.
+
+### Changed
+
+- The notifier function's log line for a sent post names the kind of request, or `no ask`.
+
+### Upgrade
+
+- Move the module ref to `v1.22.0` and `source_branch` to `release-1.22`. `terraform init`, then apply; no deploy is needed. With `notifications` on, the notifier function gets new code and an `ASKS` environment variable, which stays empty until `share_post.asks` is set.
+
 ## [1.21.0] - 2026-12-29
 
 ### Changed

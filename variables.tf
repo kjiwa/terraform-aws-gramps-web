@@ -375,7 +375,7 @@ variable "privacy_contact_forward" {
 }
 
 variable "notifications" {
-  description = "Email notices about the family tree (object); off unless enabled. share_post sends recipients, on each of its days at hour, one email holding a post to share with the family: an archive photo, the event_types (Birth, Marriage, Death) falling before the next share day for the families of roots (Gramps IDs, their relatives and partners), and what was added since the last one; enabled requires it. include_deceased lists the dead too, and Death requires it. Private records are left out, and so is anyone whose death event, or reference to it, is private. timezone is an IANA name that EventBridge Scheduler checks at apply; hour and the post's dates are read in it. Create the Gramps Web user notifier with the Member role and the password held in the SSM parameter that the notifier_password_ssm_path output names. Billed: one Lambda run and one email per share day, one CloudWatch alarm per month and one standard SSM parameter. The share page at /_share/ is public and holds no data; it appears at the next scripts/deploy.sh web, and from the next scripts/deploy.sh gramps the proxy marks the notifier's requests, so the status page's activity card leaves its accepted sign-ins out of the sign-in count."
+  description = "Email notices about the family tree (object); off unless enabled. share_post sends recipients, on each of its days at hour, one email holding a post to share with the family: an archive photo, the event_types (Birth, Marriage, Death) falling before the next share day for the families of roots (Gramps IDs, their relatives and partners), and what was added since the last one; enabled requires it. share_post.asks (birthday, story, photo, wedding_date, invitation) adds one request of the family to each post, rotating over the listed kinds; an ask alone sends no post. include_deceased lists the dead too, and Death requires it. Private records are left out, and so is anyone whose death event, or reference to it, is private. timezone is an IANA name that EventBridge Scheduler checks at apply; hour and the post's dates are read in it. Create the Gramps Web user notifier with the Member role and the password held in the SSM parameter that the notifier_password_ssm_path output names. Billed: one Lambda run and one email per share day, one CloudWatch alarm per month and one standard SSM parameter. The share page at /_share/ is public and holds no data; it appears at the next scripts/deploy.sh web, and from the next scripts/deploy.sh gramps the proxy marks the notifier's requests, so the status page's activity card leaves its accepted sign-ins out of the sign-in count."
   type = object({
     enabled          = optional(bool, false)
     timezone         = optional(string, "UTC")
@@ -386,6 +386,7 @@ variable "notifications" {
       recipients = list(string)
       roots      = list(string)
       days       = optional(list(string), ["SUN"])
+      asks       = optional(list(string), [])
     }))
   })
   default = {}
@@ -420,6 +421,13 @@ variable "notifications" {
       alltrue([for d in var.notifications.share_post.days : contains(["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"], d)])
     )
     error_message = "notifications.share_post.days must list MON to SUN names, each once, because they are the weekday field of the schedule."
+  }
+  validation {
+    condition = var.notifications.share_post == null || (
+      length(var.notifications.share_post.asks) == length(distinct(var.notifications.share_post.asks)) &&
+      alltrue([for a in var.notifications.share_post.asks : contains(["birthday", "story", "photo", "wedding_date", "invitation"], a)])
+    )
+    error_message = "notifications.share_post.asks must list birthday, story, photo, wedding_date or invitation, each once, because the post has a request for each of these and no other."
   }
   validation {
     condition = var.notifications.share_post == null || (
