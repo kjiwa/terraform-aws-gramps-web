@@ -96,7 +96,7 @@ def test_sends_both_parts_to_the_recipients(build):
         page.count("<a href=") == 1 and plain.count("https://example.org/_share/") == 1
     )
     assert FOOTER in page and FOOTER in plain
-    assert notifier.PHOTO_INTRO in page
+    assert ">Open it to share or copy the post with its photo.</p>" in page
 
 
 def test_signs_in_with_the_stored_password_and_loads_the_window(build):

@@ -346,6 +346,85 @@ test('asks for the saved photo where it can be neither shared nor copied', async
   await expect(page.getByText('Paste the photo into the chat')).toBeHidden();
 });
 
+/** The lines each visible button's label takes. */
+const labelLines = (page: Page) =>
+  page.locator('.button:visible').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)));
+      return [button.textContent?.trim(), lines.size];
+    }),
+  );
+const oneLine = (...names: string[]) => names.map((name) => [name, 1]);
+const COPIES = ['Copy photo', 'Copy text'];
+
+for (const [state, options, names] of [
+  ['ready', {}, ['Share', ...COPIES]],
+  ['unsupported', { files: false }, COPIES],
+] as const) {
+  test(`keeps every button label on one line at 320 px, ${state}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await device(page, options);
+    await serve(page);
+    await page.goto(LINK);
+    await expect(copyPhoto(page)).toBeEnabled();
+    expect(await labelLines(page)).toEqual(oneLine(...names));
+    const [photoBox, textBox] = await Promise.all(
+      [copyPhoto(page), copyText(page)].map((b) => b.boundingBox()),
+    );
+    expect(textBox?.y).toBe(photoBox?.y);
+  });
+}
+
+test('wraps a whole copy button where the two do not fit a row', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await device(page);
+  await serve(page);
+  await page.goto(LINK);
+  await expect(copyPhoto(page)).toBeEnabled();
+  await page.addStyleTag({ content: 'html { font-size: 150% }' });
+  expect(await labelLines(page)).toEqual(oneLine('Share', ...COPIES));
+  const [row, photoBox, textBox] = await Promise.all(
+    [page.locator('.copies'), copyPhoto(page), copyText(page)].map((l) => l.boundingBox()),
+  );
+  expect(textBox!.y).toBeGreaterThan(photoBox!.y);
+  expect([photoBox!.width, textBox!.width]).toEqual([row!.width, row!.width]);
+});
+
+for (const [name, options, hint] of [
+  ['paste', { files: false }, 'Paste the photo into the chat'],
+  ['save', { files: false, images: false }, 'Save the photo and send it'],
+] as const) {
+  test(`sets the ${name} hint with the actions, apart from the post`, async ({ page }) => {
+    await device(page, options);
+    await serve(page);
+    await page.goto(LINK);
+    const line = page.locator('.actions > p', { hasText: hint });
+    await expect(line).toBeVisible();
+    const colour = (l: ReturnType<Page['locator']>) =>
+      l.evaluate((node) => getComputedStyle(node).color);
+    expect(await colour(line)).toBe(await colour(page.locator('footer a')));
+    expect(await colour(line)).not.toBe(await colour(page.locator('#post')));
+  });
+}
+
+test('checks the sign-in again on a page restored from the history', async ({ page }) => {
+  await device(page);
+  await serve(page);
+  await page.goto(LINK);
+  await expect(image(page)).toBeVisible();
+  // Playwright's Chromium has no back/forward cache: the event it fires is sent by hand, to
+  // a page whose reader has signed out since.
+  await page.evaluate(() => localStorage.clear());
+  await page.addInitScript(() => localStorage.clear());
+  await page.evaluate(() =>
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })),
+  );
+  await expect(page.getByText(SIGN_IN)).toBeVisible();
+  expect(await markup(page)).not.toContain('Amina');
+});
+
 test('renders the next link opened in the same tab', async ({ page }) => {
   await device(page);
   const requests = await serve(page);

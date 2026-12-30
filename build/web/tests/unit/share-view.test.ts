@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { check, show, writePost, type State } from '../../src/share/view.ts';
+import { check, show, showPhoto, writePost, type State } from '../../src/share/view.ts';
 
 const SHELL = readFileSync(resolve(process.cwd(), 'pages/share/shell.html'), 'utf-8');
 const TEXT = 'Birthdays, 3 to 9 January\nMon 4 Jan: <b>Amina Velji</b>';
@@ -82,6 +82,17 @@ describe('show', () => {
       expect(element('post').getAttribute('aria-hidden')).toBe('false');
     },
   );
+
+  it('offers no copy of a photo that has no PNG', () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:photo');
+    showPhoto({ jpeg: new File(['x'], 'photo.jpg'), png: null });
+    show('ready');
+    expect(copy().actions).toEqual(['Share', 'Copy text', 'Save photo']);
+    show('unsupported');
+    expect(copy().paragraphs).toEqual([
+      'Save the photo and send it in the chat, then paste the text under it.',
+    ]);
+  });
 
   it('holds only the message with no post', () => {
     show('no-post');

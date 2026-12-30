@@ -38,7 +38,7 @@ async function load(url: string): Promise<Photo | null> {
   show('loading');
   try {
     const photo = await loadPhoto(url);
-    showPhoto(photo.jpeg);
+    showPhoto(photo);
     show(sharesFiles(photo.jpeg) ? 'ready' : 'unsupported');
     return photo;
   } catch (error) {
@@ -52,6 +52,10 @@ function start(): void {
   // Another emailed link in this tab changes only the fragment; a reload drops the old post,
   // its photo and any load still in flight.
   window.addEventListener('hashchange', () => location.reload());
+  // A page restored from the back/forward cache still shows what a since signed-out reader saw.
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) location.reload();
+  });
   const post = parseFragment(location.hash);
   if (!post.text) {
     show('no-post');

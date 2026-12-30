@@ -14,7 +14,7 @@ import post
 import tree
 
 TEMPLATE_DIR = os.path.dirname(__file__)
-PHOTO_INTRO = "Open it on your phone to share it with the photo."
+PHOTO_INTRO = "Open it to share or copy the post with its photo."
 HEADING = re.compile(r"\*([^*]+)\*")
 BOOLEANS = {"true": True, "false": False}
 

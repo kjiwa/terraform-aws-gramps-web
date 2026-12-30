@@ -6,7 +6,7 @@ const QUALITY = 0.9;
 
 export interface Photo {
   jpeg: File;
-  /** For the clipboard, which takes no JPEG; null where images cannot be copied. */
+  /** For the clipboard, which takes no JPEG; null where there is none to copy. */
   png: Blob | null;
 }
 
@@ -48,7 +48,8 @@ export async function loadPhoto(url: string, limitMs?: number): Promise<Photo> {
   const canvas = await draw(await download(url, limitMs));
   const [jpeg, png] = await Promise.all([
     encode(canvas, 'image/jpeg', QUALITY),
-    copiesImages() ? encode(canvas, 'image/png') : null,
+    // Only copying needs it, so its failure costs only that.
+    copiesImages() ? encode(canvas, 'image/png').catch(() => null) : null,
   ]);
   return { jpeg: new File([jpeg], 'photo.jpg', { type: 'image/jpeg' }), png };
 }

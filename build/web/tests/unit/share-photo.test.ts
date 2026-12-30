@@ -127,4 +127,14 @@ describe('the loaded photo', () => {
     expect([jpeg.name, jpeg.type]).toEqual(['photo.jpg', 'image/jpeg']);
     expect(png?.type).toBe(type);
   });
+
+  it('keeps the JPEG when the PNG cannot be encoded', async () => {
+    canvas(true);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, type) =>
+      done(type === 'image/png' ? null : new Blob(['x'], { type })),
+    );
+    fetchMock.mockResolvedValue(new Response('avif'));
+    const { jpeg, png } = await loadPhoto(PHOTO);
+    expect([jpeg.type, png]).toEqual(['image/jpeg', null]);
+  });
 });

@@ -1,4 +1,5 @@
 /** Which parts of pages/share/shell.html each state shows. */
+import type { Photo } from './photo.ts';
 import { copiesImages } from './share.ts';
 
 export type State =
@@ -40,10 +41,13 @@ function keepFocus(): void {
   if (focused.closest('[hidden], :disabled')) document.querySelector('h1')?.focus();
 }
 
-/** Some parts depend on whether this browser can copy an image. */
+/** False where the browser cannot copy images, or the loaded photo has no PNG to copy. */
+const copiesPhoto = () => copiesImages() && element('image').dataset.png !== 'none';
+
+/** Some parts depend on whether the photo can be copied. */
 function offered(id: string): boolean {
-  if (id === 'copy-photo' || id === 'paste-hint') return copiesImages();
-  return id !== 'save-hint' || !copiesImages();
+  if (id === 'copy-photo' || id === 'paste-hint') return copiesPhoto();
+  return id !== 'save-hint' || !copiesPhoto();
 }
 
 function render(state: State, checking: boolean): void {
@@ -82,9 +86,10 @@ export function writePost(text: string): void {
   element('post').replaceChildren(...lines.flatMap((line, i) => (i ? ['\n', line] : [line])));
 }
 
-export function showPhoto(file: File): void {
+export function showPhoto({ jpeg, png }: Photo): void {
   const image = element<HTMLImageElement>('image');
   if (image.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
-  image.src = URL.createObjectURL(file);
+  image.src = URL.createObjectURL(jpeg);
+  image.dataset.png = png ? 'ready' : 'none';
   element<HTMLAnchorElement>('save').href = image.src;
 }
