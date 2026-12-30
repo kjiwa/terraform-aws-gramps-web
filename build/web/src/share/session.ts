@@ -2,6 +2,8 @@
 
 export class SignedOut extends Error {}
 
+const LIMIT_MS = 30_000;
+
 // gramps-web-api's answers to a refresh token it will not take: expired or of a deleted
 // user (401), revoked by a password change or a disabled account (403), malformed (422).
 const REFUSED = [401, 403, 422];
@@ -31,6 +33,25 @@ function refreshAccessToken(signal?: AbortSignal): Promise<string> {
     inFlight = null;
   });
   return inFlight;
+}
+
+/** Runs the requests with a signal that aborts once the limit passes. */
+export async function withLimit<T>(
+  run: (signal: AbortSignal) => Promise<T>,
+  limitMs = LIMIT_MS,
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), limitMs);
+  try {
+    return await run(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Resolves once the server has taken the stored sign-in. */
+export async function confirmSession(limitMs?: number): Promise<void> {
+  await withLimit(refreshAccessToken, limitMs);
 }
 
 const get = (url: string, token: string, signal?: AbortSignal) =>

@@ -42,6 +42,9 @@ p {
 .post {
   white-space: pre-wrap;
 }
+#post[aria-hidden='true'] {
+  visibility: hidden;
+}
 .actions {
   display: flex;
   flex-direction: column;
@@ -72,8 +75,30 @@ article a.button {
   color: var(--sub);
   cursor: default;
 }
-.actions > .button {
+.secondary {
+  border: 1px solid var(--link);
+  background: transparent;
+}
+.button.secondary {
+  color: var(--link);
+}
+.button.secondary:disabled {
+  border-color: var(--cardbd);
+  background: transparent;
+  color: var(--sub);
+}
+.actions > .button,
+.copies {
   align-self: stretch;
+}
+.copies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.copies > .button {
+  flex: 1;
 }
 #status {
   margin: var(--space-2) 0 0;
@@ -82,10 +107,14 @@ article a.button {
 #status:empty {
   margin: 0;
 }
-.text-only {
+.quiet {
   display: inline-flex;
   align-items: center;
   min-height: var(--target);
   margin-top: var(--space-2);
   text-align: center;
+}
+/* No address until the photo loads: the link only holds its place. */
+.quiet:not([href]) {
+  visibility: hidden;
 }

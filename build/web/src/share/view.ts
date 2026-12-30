@@ -1,5 +1,5 @@
 /** Which parts of pages/share/shell.html each state shows. */
-import { textUrl } from './post.ts';
+import { copiesImages } from './share.ts';
 
 export type State =
   | 'no-post'
@@ -7,21 +7,26 @@ export type State =
   | 'ready'
   | 'unsupported'
   | 'signed-out'
+  | 'unconfirmed'
   | 'failed'
   | 'text-share'
-  | 'text-link';
+  | 'text-copy';
+
+const COPIES = ['copy-photo', 'copy-text'];
 
 const SHOWN: Record<State, readonly string[]> = {
   'no-post': ['empty'],
-  loading: ['photo', 'post', 'share', 'text-only'],
-  ready: ['photo', 'image', 'post', 'share', 'text-only'],
-  unsupported: ['photo', 'image', 'post', 'unsupported', 'save', 'text-only'],
-  'signed-out': ['photo', 'signed-out', 'post', 'text-only'],
-  failed: ['photo', 'failed', 'post', 'text-only'],
-  'text-share': ['post', 'share', 'text-only'],
-  'text-link': ['post', 'text-only'],
+  loading: ['photo', 'post', 'share', ...COPIES, 'save'],
+  ready: ['photo', 'image', 'post', 'share', ...COPIES, 'save'],
+  unsupported: ['photo', 'image', 'post', 'unsupported', ...COPIES, 'save'],
+  'signed-out': ['photo', 'signed-out'],
+  unconfirmed: ['photo', 'unconfirmed'],
+  failed: ['photo', 'failed', 'post', 'copy-text'],
+  'text-share': ['post', 'share', 'copy-text'],
+  'text-copy': ['post', 'copy-text'],
 };
 const PARTS = [...new Set(Object.values(SHOWN).flat())];
+const BUTTONS = ['share', ...COPIES];
 
 export function element<T extends HTMLElement = HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -35,16 +40,29 @@ function keepFocus(): void {
   if (focused.closest('[hidden], :disabled')) document.querySelector('h1')?.focus();
 }
 
-export function show(state: State): void {
-  for (const id of PARTS) element(id).hidden = !SHOWN[state].includes(id);
-  element<HTMLButtonElement>('share').disabled = state === 'loading';
-  element('photo').setAttribute('aria-busy', String(state === 'loading'));
+function render(state: State, checking: boolean): void {
+  for (const id of PARTS) {
+    const offered = id !== 'copy-photo' || copiesImages();
+    element(id).hidden = !offered || !SHOWN[state].includes(id);
+  }
+  const busy = checking || state === 'loading';
+  for (const id of BUTTONS) element<HTMLButtonElement>(id).disabled = busy;
+  element('photo').setAttribute('aria-busy', String(busy));
+  element('post').setAttribute('aria-hidden', String(checking));
   keepFocus();
+}
+
+export function show(state: State): void {
+  render(state, false);
+}
+
+/** Holds the layout's place, its post unread, while the sign-in is checked. */
+export function check(layout: State): void {
+  render(layout, true);
 }
 
 export function writePost(text: string): void {
   element('post').textContent = text;
-  element<HTMLAnchorElement>('text-only').href = textUrl(text);
 }
 
 export function showPhoto(file: File): void {

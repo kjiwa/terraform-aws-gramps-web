@@ -1,8 +1,12 @@
-/** What one tap on Share does on this device. */
+/** What one tap on Share or on a copy button does on this device. */
 
 const COPIED = 'Caption copied. Paste it under the photo.';
 const NOT_COPIED = 'The caption was not copied. Select the post above and copy it.';
 const NOT_SHARED = 'The share sheet did not open.';
+const PHOTO_COPIED = 'Photo copied. Paste it into the chat.';
+const PHOTO_NOT_COPIED = 'The photo was not copied. Save it instead.';
+const TEXT_COPIED = 'Text copied.';
+const TEXT_NOT_COPIED = 'The text was not copied. Select the post above and copy it.';
 
 type Sheet = 'shared' | 'closed' | 'failed';
 
@@ -19,12 +23,30 @@ export function sharesFiles(file: File): boolean {
   );
 }
 
+export function copiesImages(): boolean {
+  return typeof ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function';
+}
+
 async function copy(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function copyText(text: string): Promise<string> {
+  return (await copy(text)) ? TEXT_COPIED : TEXT_NOT_COPIED;
+}
+
+/** The image must be ready: the write needs the tap's user activation. */
+export async function copyPhoto(png: Blob): Promise<string> {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    return PHOTO_COPIED;
+  } catch {
+    return PHOTO_NOT_COPIED;
   }
 }
 

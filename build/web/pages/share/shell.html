@@ -19,8 +19,12 @@
         <div id="photo" class="photo" aria-busy="true">
           <img id="image" alt="Photo for this post" hidden />
           <div id="signed-out" class="notice" hidden>
-            <p>Sign in to load the photo, then open the emailed link again.</p>
+            <p>Sign in to see this post, then open the emailed link again.</p>
             <a class="button" href="/">Sign in</a>
+          </div>
+          <div id="unconfirmed" class="notice" hidden>
+            <p>Your sign-in could not be checked.</p>
+            <button id="recheck" class="button" type="button">Try again</button>
           </div>
           <div id="failed" class="notice" hidden>
             <p>The photo did not load.</p>
@@ -28,12 +32,19 @@
           </div>
         </div>
         <p id="post" class="post"></p>
-        <p id="unsupported" hidden>This browser cannot share photos.</p>
+        <p id="unsupported" hidden>Paste the photo into the chat, then the text under it.</p>
         <div class="actions">
           <button id="share" class="button" type="button" disabled>Share</button>
-          <a id="save" class="button" download="photo.jpg" hidden>Save photo</a>
+          <div class="copies">
+            <button id="copy-photo" class="button secondary" type="button" disabled hidden>
+              Copy photo
+            </button>
+            <button id="copy-text" class="button secondary" type="button" disabled hidden>
+              Copy text
+            </button>
+          </div>
+          <a id="save" class="quiet" download="photo.jpg" hidden>Save photo</a>
           <p id="status" role="status" aria-live="polite"></p>
-          <a id="text-only" class="text-only">Share text only on WhatsApp</a>
         </div>
       </article>
     </main>

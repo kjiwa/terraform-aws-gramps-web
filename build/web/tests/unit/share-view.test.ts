@@ -1,13 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { show, writePost, type State } from '../../src/share/view.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { check, show, writePost, type State } from '../../src/share/view.ts';
 
 const SHELL = readFileSync(resolve(process.cwd(), 'pages/share/shell.html'), 'utf-8');
 const TEXT = 'Birthdays, 3 to 9 January\nMon 4 Jan: <b>Amina Velji</b>';
-const LINK = 'Share text only on WhatsApp';
+const COPIES = ['Copy photo', 'Copy text'];
+
+const clipboard = (images: boolean) => {
+  vi.stubGlobal('ClipboardItem', images ? class {} : undefined);
+  vi.stubGlobal('navigator', { clipboard: { write: () => Promise.resolve() } });
+};
+afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
+  clipboard(true);
   document.body.innerHTML = new DOMParser().parseFromString(SHELL, 'text/html').body.innerHTML;
   writePost(TEXT);
 });
@@ -19,27 +26,53 @@ const texts = (selector: string) => visible(selector).map((e) => e.textContent?.
 /** The card's paragraphs, then its actions, as a reader meets them. */
 const copy = () => ({
   paragraphs: texts('article p:not(#post, #status)'),
-  actions: texts('article a, article button'),
+  actions: texts('article a:not(#save:not([href])), article button'),
 });
 
 describe('show', () => {
-  it.each<[State, string[], string[]]>([
-    ['loading', [], ['Share', LINK]],
-    ['ready', [], ['Share', LINK]],
-    ['unsupported', ['This browser cannot share photos.'], ['Save photo', LINK]],
+  it.each<[State, string[], string[], boolean]>([
+    ['loading', [], ['Share', ...COPIES], true],
+    ['ready', [], ['Share', ...COPIES], true],
+    ['unsupported', ['Paste the photo into the chat, then the text under it.'], COPIES, true],
     [
       'signed-out',
-      ['Sign in to load the photo, then open the emailed link again.'],
-      ['Sign in', LINK],
+      ['Sign in to see this post, then open the emailed link again.'],
+      ['Sign in'],
+      false,
     ],
-    ['failed', ['The photo did not load.'], ['Try again', LINK]],
-    ['text-share', [], ['Share', LINK]],
-    ['text-link', [], [LINK]],
-  ])('words the %s state', (state, paragraphs, actions) => {
+    ['unconfirmed', ['Your sign-in could not be checked.'], ['Try again'], false],
+    ['failed', ['The photo did not load.'], ['Try again', 'Copy text'], true],
+    ['text-share', [], ['Share', 'Copy text'], true],
+    ['text-copy', [], ['Copy text'], true],
+  ])('words the %s state', (state, paragraphs, actions, post) => {
     show(state);
     expect(copy()).toEqual({ paragraphs, actions });
-    expect(visible('#post')).toHaveLength(1);
+    expect(visible('#post')).toHaveLength(post ? 1 : 0);
   });
+
+  it.each<State>(['ready', 'unsupported'])('offers the photo to save in %s', (state) => {
+    element('save').setAttribute('href', 'blob:photo');
+    show(state);
+    expect(texts('#save')).toEqual(['Save photo']);
+  });
+
+  it('offers no photo copy where images cannot be copied', () => {
+    clipboard(false);
+    show('ready');
+    expect(copy().actions).toEqual(['Share', 'Copy text']);
+  });
+
+  it.each<State>(['loading', 'text-share', 'text-copy'])(
+    'holds the place of an unread post while checking for %s',
+    (layout) => {
+      check(layout);
+      expect(visible('#post')).toHaveLength(1);
+      expect(element('post').getAttribute('aria-hidden')).toBe('true');
+      expect(visible('button').map((b) => (b as HTMLButtonElement).disabled)).not.toContain(false);
+      show(layout);
+      expect(element('post').getAttribute('aria-hidden')).toBe('false');
+    },
+  );
 
   it('holds only the message with no post', () => {
     show('no-post');
@@ -50,19 +83,21 @@ describe('show', () => {
     expect(visible('#post, #photo')).toHaveLength(0);
   });
 
-  it('disables Share and marks the photo busy only while loading', () => {
+  it('disables the buttons and marks the photo busy only while loading', () => {
     show('loading');
-    expect((element('share') as HTMLButtonElement).disabled).toBe(true);
+    const disabled = () =>
+      ['share', 'copy-photo', 'copy-text'].map((id) => (element(id) as HTMLButtonElement).disabled);
+    expect(disabled()).toEqual([true, true, true]);
     expect(element('photo').getAttribute('aria-busy')).toBe('true');
     expect(visible('#image')).toHaveLength(0);
     show('ready');
-    expect((element('share') as HTMLButtonElement).disabled).toBe(false);
+    expect(disabled()).toEqual([false, false, false]);
     expect(element('photo').getAttribute('aria-busy')).toBe('false');
     expect(visible('#image')).toHaveLength(1);
     expect(element('image').getAttribute('alt')).toBe('Photo for this post');
   });
 
-  it.each<State>(['text-share', 'text-link'])('has no photo box in %s', (state) => {
+  it.each<State>(['text-share', 'text-copy'])('has no photo box in %s', (state) => {
     show(state);
     expect(visible('#photo')).toHaveLength(0);
   });
@@ -80,20 +115,30 @@ describe('show', () => {
     expect(document.activeElement).toBe(document.querySelector('h1'));
   });
 
+  it.each([
+    ['recheck', 'unconfirmed', () => check('loading')],
+    ['copy-photo', 'ready', () => show('signed-out')],
+    ['copy-text', 'text-copy', () => show('signed-out')],
+  ] as const)('moves focus to the heading when %s goes', (id, state, next) => {
+    show(state);
+    element(id).focus();
+    expect(document.activeElement).toBe(element(id));
+    next();
+    expect(document.activeElement).toBe(document.querySelector('h1'));
+  });
+
   it('leaves focus on a control that stays', () => {
-    show('loading');
-    element('text-only').focus();
-    show('ready');
-    expect(document.activeElement).toBe(element('text-only'));
+    show('failed');
+    element('copy-text').focus();
+    show('text-copy');
+    expect(document.activeElement).toBe(element('copy-text'));
   });
 });
 
 describe('writePost', () => {
-  it('sets the text as text and links it for WhatsApp', () => {
+  it('sets the text as text', () => {
     expect(element('post').textContent).toBe(TEXT);
     expect(element('post').children).toHaveLength(0);
-    expect(element('text-only').getAttribute('href')).toBe(
-      `https://wa.me/?text=${encodeURIComponent(TEXT)}`,
-    );
+    expect(document.body.innerHTML).not.toContain('wa.me');
   });
 });

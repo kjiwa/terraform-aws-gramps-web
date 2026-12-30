@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { sharePost, sharesFiles } from '../../src/share/share.ts';
+import {
+  copiesImages,
+  copyPhoto,
+  copyText,
+  sharePost,
+  sharesFiles,
+} from '../../src/share/share.ts';
 
 const AGENTS = {
   android: 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile Safari/537.36',
@@ -17,7 +23,12 @@ interface Browser {
   maxTouchPoints?: number;
   share?: (data?: ShareData) => Promise<void>;
   canShare?: (data?: ShareData) => boolean;
-  clipboard?: { writeText: (text: string) => Promise<void> } | undefined;
+  clipboard?:
+    | {
+        writeText: (text: string) => Promise<void>;
+        write?: (items: unknown[]) => Promise<void>;
+      }
+    | undefined;
 }
 
 function browser(overrides: Browser = {}) {
@@ -117,5 +128,66 @@ describe('sharesFiles', () => {
   ])('is false when the browser %s', (_name, lacking) => {
     browser(lacking);
     expect(sharesFiles(FILE)).toBe(false);
+  });
+});
+
+describe('copyText', () => {
+  it('copies the text and says so', async () => {
+    const stub = browser();
+    expect(await copyText('hello')).toBe('Text copied.');
+    expect(stub.clipboard?.writeText).toHaveBeenCalledWith('hello');
+  });
+
+  it.each([
+    ['is refused', { writeText: rejected('NotAllowedError') }],
+    ['is missing', undefined],
+  ])('says when the clipboard %s', async (_name, clipboard) => {
+    browser({ clipboard });
+    expect(await copyText('hello')).toBe(
+      'The text was not copied. Select the post above and copy it.',
+    );
+  });
+});
+
+const PNG = new Blob(['png'], { type: 'image/png' });
+
+class Item {
+  constructor(readonly data: Record<string, Blob>) {}
+}
+
+function imageClipboard(write = vi.fn((_items: unknown[]) => Promise.resolve())) {
+  vi.stubGlobal('ClipboardItem', Item);
+  browser({ clipboard: { writeText: () => Promise.resolve(), write } });
+  return write;
+}
+
+describe('copyPhoto', () => {
+  it('writes one PNG within the tap and says so', async () => {
+    const write = imageClipboard();
+    const copying = copyPhoto(PNG);
+    expect(write).toHaveBeenCalledWith([new Item({ 'image/png': PNG })]);
+    expect(await copying).toBe('Photo copied. Paste it into the chat.');
+  });
+
+  it('says when the photo was not copied', async () => {
+    imageClipboard(vi.fn(rejected('NotAllowedError')));
+    expect(await copyPhoto(PNG)).toBe('The photo was not copied. Save it instead.');
+  });
+});
+
+describe('copiesImages', () => {
+  it('needs ClipboardItem and clipboard.write', () => {
+    imageClipboard();
+    expect(copiesImages()).toBe(true);
+  });
+
+  it.each([
+    ['ClipboardItem', () => vi.stubGlobal('ClipboardItem', undefined)],
+    ['clipboard.write', () => browser()],
+    ['a clipboard', () => browser({ clipboard: undefined })],
+  ])('is false without %s', (_name, remove) => {
+    imageClipboard();
+    remove();
+    expect(copiesImages()).toBe(false);
   });
 });

@@ -36,7 +36,3 @@ export function photoUrl(media: string, rect: Rect | null): string {
   const crop = rect ? `/cropped/${rect.join('/')}` : '';
   return `/api/media/${media}${crop}/thumbnail/1600`;
 }
-
-export function textUrl(text: string): string {
-  return `https://wa.me/?text=${encodeURIComponent(text)}`;
-}
