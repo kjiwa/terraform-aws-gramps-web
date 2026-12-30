@@ -235,8 +235,8 @@ def test_name_joins_its_parts(build):
     "birth, death, expected",
     [
         ((1, 2, 1901), (3, 4, 1975), " (1901-1975)"),
-        ((0, 0, 1901), None, " (1901-?)"),
-        (None, (0, 0, 1975), " (?-1975)"),
+        ((0, 0, 1901), None, " (born 1901)"),
+        (None, (0, 0, 1975), " (died 1975)"),
         (None, None, ""),
     ],
 )

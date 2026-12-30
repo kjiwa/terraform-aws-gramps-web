@@ -246,9 +246,11 @@ def year(event):
 
 
 def lifespan(tree, person):
-    """ " (born-died)" with ? for an unknown year, or nothing for neither."""
+    """ " (born-died)", one year said in words when the other is unknown."""
     born = year(vital(tree, person, "birth_ref_index"))
     died = year(vital(tree, person, "death_ref_index"))
-    if not born and not died:
-        return ""
-    return f" ({born or '?'}-{died or '?'})"
+    if born and died:
+        return f" ({born}-{died})"
+    if born:
+        return f" (born {born})"
+    return f" (died {died})" if died else ""
