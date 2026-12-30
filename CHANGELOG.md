@@ -14,7 +14,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Upgrade
 
-- Move the module ref to `v1.22.0` and `source_branch` to `release-1.22`. `terraform init`, then apply; no deploy is needed. With `notifications` on, the notifier function gets new code and an `ASKS` environment variable, which stays empty until `share_post.asks` is set.
+- Move the module ref to `v1.22.0` and `source_branch` to `release-1.22`. `terraform init`, then apply; no deploy is needed. The plan updates the pipeline's source branch and the build projects, and with `notifications` on the notifier function, which gets new code and an `ASKS` environment variable that stays empty until `share_post.asks` is set. It changes no launch template or Auto Scaling group, so it starts no instance refresh.
 
 ## [1.21.0] - 2026-12-29
 
