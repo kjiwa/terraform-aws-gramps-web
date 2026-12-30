@@ -241,7 +241,8 @@ def _birthday_asks(tree, people):
         f"We don't have a birthday for {family_tree.name(person)}. "
         "Do you know the day and month?"
         for person in people
-        if family_tree.living(tree, person)
+        if family_tree.name(person)
+        and family_tree.living(tree, person)
         and not _hidden(tree, person, "Birth")
         and not family_tree.month_day(
             family_tree.vital(tree, person, "birth_ref_index")
@@ -250,10 +251,8 @@ def _birthday_asks(tree, people):
 
 
 def _story_asks(pick):
-    if not pick:
-        return []
-    name = family_tree.name(pick.person)
-    return [f"Do you have a story about {name}, or another photo?"]
+    name = pick and family_tree.name(pick.person)
+    return [f"Do you have a story about {name}, or another photo?"] if name else []
 
 
 def _has_image(tree, person):
@@ -269,7 +268,9 @@ def _photo_asks(tree, people):
         f"We have no photo of {family_tree.name(person)}"
         f"{family_tree.lifespan(tree, person)}. Does anyone have one?"
         for person in people
-        if not family_tree.living(tree, person) and not _has_image(tree, person)
+        if family_tree.name(person)
+        and not family_tree.living(tree, person)
+        and not _has_image(tree, person)
     ]
 
 
@@ -289,32 +290,36 @@ def _wedding_date_asks(tree, people):
         couple = _couple(tree, family)
         if not couple or handles.isdisjoint(p["handle"] for p in couple):
             continue
+        names = [family_tree.name(p) for p in couple]
         living = all(family_tree.living(tree, p) for p in couple)
-        if living and _lacks_wedding_date(tree, family):
-            names = " and ".join(family_tree.name(p) for p in couple)
+        if all(names) and living and _lacks_wedding_date(tree, family):
+            names = " and ".join(names)
             lines.append(f"We don't have a wedding date for {names}. Do you know it?")
     return lines
 
 
 def ask(tree, people, pick, number, kinds):
-    """One request of the family, over the kinds and then within one, or None."""
-    lines_by_kind = {
-        "birthday": _birthday_asks(tree, people),
-        "story": _story_asks(pick),
-        "photo": _photo_asks(tree, people),
-        "wedding_date": _wedding_date_asks(tree, people),
-        "invitation": [INVITATION],
+    """One request of the family, or None.
+
+    Each listed kind has a turn, and one with nothing to ask gives its turn to
+    the next, so the other kinds keep theirs.
+    """
+    lines_of = {
+        "birthday": lambda: _birthday_asks(tree, people),
+        "story": lambda: _story_asks(pick),
+        "photo": lambda: _photo_asks(tree, people),
+        "wedding_date": lambda: _wedding_date_asks(tree, people),
+        "invitation": lambda: [INVITATION],
     }
-    due = [
-        (kind, lines)
-        for kind, lines in lines_by_kind.items()
-        if kind in kinds and lines
-    ]
-    if not due:
+    listed = [kind for kind in lines_of if kind in kinds]
+    if not listed:
         return None
-    turn, index = divmod(number, len(due))
-    kind, lines = due[index]
-    return Ask(kind, lines[turn % len(lines)])
+    turn, first = divmod(number, len(listed))
+    for kind in listed[first:] + listed[:first]:
+        lines = lines_of[kind]()
+        if lines:
+            return Ask(kind, lines[turn % len(lines)])
+    return None
 
 
 def _heading(title):

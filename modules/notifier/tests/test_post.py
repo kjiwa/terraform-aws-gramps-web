@@ -403,23 +403,49 @@ def test_asks_rotate_over_kinds_then_within_a_kind(build):
     build.person("i1", "one")
     build.person("i2", "two")
     build.person("i3", "three", death=(1, 1, 1990))
-    # Listed out of order; no archive photo or family leaves two kinds out.
+    # Listed out of order; with no archive photo or family, two kinds pass.
     kinds = ["invitation", "wedding_date", "photo", "story", "birthday"]
-    asks = [ask(build, kinds, number) for number in range(7)]
-    assert [a.kind for a in asks] == [
+    asks = [ask(build, kinds, number) for number in range(11)]
+    assert [a.kind for a in asks[:6]] == [
         "birthday",
+        "photo",
         "photo",
         "invitation",
-        "birthday",
-        "photo",
         "invitation",
         "birthday",
     ]
-    assert [a.line.split(" Velji")[0].split()[-1] for a in asks[::3]] == [
+    assert [a.line.split(" Velji")[0].split()[-1] for a in asks[::5]] == [
         "one",
         "two",
         "one",
     ]
+
+
+def test_a_kind_with_nothing_to_ask_leaves_the_other_turns_alone(build):
+    build.person("i1", "one")
+    kinds = ["birthday", "photo", "invitation"]
+    before = [ask(build, kinds, number).kind for number in range(3)]
+    build.person("i2", "two", death=(1, 1, 1990))
+    after = [ask(build, kinds, number).kind for number in range(3)]
+    assert before == ["birthday", "invitation", "invitation"]
+    assert after == ["birthday", "photo", "invitation"]
+
+
+def test_a_kind_not_listed_is_not_looked_for(build):
+    couple(build)
+    del build.families["f1"]["type"]
+    assert ask(build, []) is None
+    assert ask(build, ["invitation"]).kind == "invitation"
+
+
+@pytest.mark.parametrize("kind", ["birthday", "story", "photo", "wedding_date"])
+def test_a_person_without_a_name_is_not_asked_about(build, kind):
+    build.person("i1", "", surname="", death=(1, 1, 1990))
+    build.person("i2", "", surname="")
+    build.person("i3", "three", birth=(4, 1, 1990))
+    build.person("i4", "", surname="", death=(1, 1, 1990), photos=["m1"])
+    build.family("f1", father="i2", mother="i3")
+    assert ask(build, [kind]) is None
 
 
 def test_only_a_configured_kind_is_asked(build):

@@ -6,7 +6,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
-- `notifications.share_post.asks` (empty by default) ends the [weekly share post](README.md#asking-for-help) with one request of the family, a different kind each post: a missing birthday, a story, a missing photo, a missing wedding date or a general invitation.
+- `notifications.share_post.asks` (empty by default) ends the [weekly share post](README.md#asking-for-help) with one request of the family, the kinds taking turns: a missing birthday, a story, a missing photo, a missing wedding date or a general invitation.
 
 ### Changed
 

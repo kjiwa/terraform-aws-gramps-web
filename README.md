@@ -278,7 +278,7 @@ aws lambda invoke --function-name gramps-web-notifier \
 
 ### Asking for help
 
-`share_post.asks` ends each post under "Can you help?" with one request, rotating over the kinds listed and passing over one that has nothing to ask. No kind is listed by default.
+`share_post.asks` ends each post under "Can you help?" with one request. Each kind listed has a turn, and one with nothing to ask gives its turn to the next. No kind is listed by default.
 
 | Kind | The post asks |
 |---|---|
@@ -288,7 +288,7 @@ aws lambda invoke --function-name gramps-web-notifier \
 | `wedding_date` | For the wedding date of a living married couple. |
 | `invitation` | For photos, stories and corrections in general. |
 
-A birth or marriage recorded privately is not asked about, and someone with a private photo is not asked for one.
+A birth or marriage recorded privately is not asked about, someone with a private photo is not asked for one, and nobody without a name is asked about.
 
 ## Sleeping the site
 
