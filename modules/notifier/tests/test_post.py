@@ -58,6 +58,26 @@ def text(build, event_types=ALL, include_deceased=True, window=None, pick=True):
     )
 
 
+ASKS = ["birthday", "story", "photo", "wedding_date", "invitation"]
+INVITATION = "Photos, stories and corrections are always welcome."
+
+
+def ask(build, kinds, number=0, people=None):
+    loaded = build.tree()
+    people = everyone(build) if people is None else people
+    pick = post.archive_pick(loaded, people, number)
+    return post.ask(loaded, people, pick, number, kinds)
+
+
+def asked_text(build, kinds):
+    loaded, people = build.tree(), everyone(build)
+    pick = post.archive_pick(loaded, people, 0)
+    asked = post.ask(loaded, people, pick, 0, kinds)
+    return post.text(
+        loaded, people, week(), pick, "example.org", ALL, True, asked=asked
+    )
+
+
 def test_text_is_the_designed_post(build):
     assert text(sample(build)).split("\n") == [
         "*From the family archive*",
@@ -353,3 +373,185 @@ def test_share_url_without_crop_or_photo():
     uncropped = post.share_url("example.org", "x", post.Pick({}, "abc", None))
     assert fragment(uncropped) == {"m": "abc", "t": "x"}
     assert fragment(post.share_url("example.org", "x")) == {"t": "x"}
+
+
+def test_the_ask_sits_between_the_additions_and_the_link(build):
+    lines = asked_text(sample(build), ["invitation"]).split("\n")
+    assert lines[-6:] == [
+        "New since 27 December: 3 people, 5 photos",
+        "",
+        "*Can you help?*",
+        INVITATION,
+        "",
+        "The family tree: https://example.org",
+    ]
+
+
+def test_without_asks_the_post_does_not_change(build):
+    sample(build)
+    assert ask(build, []) is None
+    assert asked_text(build, []) == text(build)
+
+
+def test_an_ask_alone_is_no_post(build):
+    build.person("i1", "one")
+    assert ask(build, ["invitation"]) == ("invitation", INVITATION)
+    assert asked_text(build, ["invitation"]) is None
+
+
+def test_asks_rotate_over_kinds_then_within_a_kind(build):
+    build.person("i1", "one")
+    build.person("i2", "two")
+    build.person("i3", "three", death=(1, 1, 1990))
+    # Listed out of order; no archive photo or family leaves two kinds out.
+    kinds = ["invitation", "wedding_date", "photo", "story", "birthday"]
+    asks = [ask(build, kinds, number) for number in range(7)]
+    assert [a.kind for a in asks] == [
+        "birthday",
+        "photo",
+        "invitation",
+        "birthday",
+        "photo",
+        "invitation",
+        "birthday",
+    ]
+    assert [a.line.split(" Velji")[0].split()[-1] for a in asks[::3]] == [
+        "one",
+        "two",
+        "one",
+    ]
+
+
+def test_only_a_configured_kind_is_asked(build):
+    build.person("i1", "one")
+    build.person("i3", "three", death=(1, 1, 1990))
+    assert {ask(build, ["photo"], number).kind for number in range(4)} == {"photo"}
+
+
+@pytest.mark.parametrize(
+    "birth, inexact",
+    [
+        (None, {}),
+        ((0, 0, 1990), {}),
+        ((4, 1, 1990), {"modifier": 3}),
+        ((4, 1, 1990), {"quality": 1}),
+    ],
+)
+def test_a_birthday_is_asked_for(build, birth, inexact):
+    build.person("i1", "one", birth=birth)
+    for event in build.events.values():
+        event["date"].update(inexact)
+    assert ask(build, ["birthday"]) == (
+        "birthday",
+        "We don't have a birthday for one Velji. Do you know the day and month?",
+    )
+
+
+@pytest.mark.parametrize("hidden", ["event", "reference"])
+def test_a_private_birth_is_not_asked_for(build, hidden):
+    person = build.person("i1", "one", birth=(0, 0, 1990))
+    ref = person["event_ref_list"][0]
+    record = ref if hidden == "reference" else build.events[ref["ref"]]
+    record["private"] = True
+    assert ask(build, ["birthday"]) is None
+
+
+@pytest.mark.parametrize(
+    "arguments", [{"birth": (4, 1, 1990)}, {"death": (1, 1, 2000)}]
+)
+def test_birthdays_not_asked_for(build, arguments):
+    build.person("i1", "one", **arguments)
+    assert ask(build, ["birthday"]) is None
+
+
+@pytest.mark.parametrize("document", [False, True])
+def test_a_photo_is_asked_for(build, document):
+    photos = [build.media("scan", mime="application/pdf")] if document else []
+    build.person("i1", "one", birth=(0, 0, 1901), death=(0, 0, 1975), photos=photos)
+    assert ask(build, ["photo"]) == (
+        "photo",
+        "We have no photo of one Velji (1901-1975). Does anyone have one?",
+    )
+
+
+@pytest.mark.parametrize("hidden", ["image", "reference", None])
+def test_a_person_with_any_image_is_not_asked_for_a_photo(build, hidden):
+    person = build.person("i1", "one", death=(1, 1, 1990))
+    build.media("m1", private=hidden == "image")
+    person["media_list"] = [build.media_ref("m1", private=hidden == "reference")]
+    assert ask(build, ["photo"]) is None
+
+
+def test_a_photo_of_the_living_is_not_asked_for(build):
+    build.person("i1", "one")
+    assert ask(build, ["photo"]) is None
+
+
+def test_a_story_is_asked_about_the_archive_person(build):
+    build.person("i1", "one", death=(1, 1, 1990), photos=["a1"])
+    build.person("i2", "two", death=(1, 1, 1990), photos=["b1"])
+    assert ask(build, ["story"], 1) == (
+        "story",
+        "Do you have a story about two Velji, or another photo?",
+    )
+
+
+def test_no_story_without_an_archive_photo(build):
+    build.person("i1", "one", death=(1, 1, 1990))
+    assert ask(build, ["story"]) is None
+
+
+def couple(build, events=(), death=None, hidden=False, **family):
+    build.person("i1", "one", death=death)
+    build.person("i2", "two", private=hidden)
+    family = {"father": "i1", "mother": "i2", **family}
+    build.family("f1", events=list(events), **family)
+
+
+WEDDING_ASK = (
+    "wedding_date",
+    "We don't have a wedding date for one Velji and two Velji. Do you know it?",
+)
+
+
+@pytest.mark.parametrize("date", [None, (0, 0, 1970)])
+def test_a_wedding_date_is_asked_for(build, date):
+    couple(build, events=[build.event("Marriage", date)] if date else [])
+    assert ask(build, ["wedding_date"]) == WEDDING_ASK
+    one = [build.people["i1"]]
+    assert ask(build, ["wedding_date"], people=one) == WEDDING_ASK
+    assert ask(build, ["wedding_date"], people=[]) is None
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"type": "Unmarried"},
+        {"private": True},
+        {"hidden": True},
+        {"mother": ""},
+        {"death": (1, 1, 2000)},
+    ],
+)
+def test_wedding_dates_not_asked_for(build, arguments):
+    couple(build, **arguments)
+    assert ask(build, ["wedding_date"]) is None
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_no_wedding_date_is_asked_for_after_a_divorce(build, private):
+    couple(build, events=[build.event("Divorce", private=private)])
+    assert ask(build, ["wedding_date"]) is None
+
+
+def test_a_dated_wedding_is_not_asked_for(build):
+    couple(build, events=[build.event("Marriage", (6, 1, 1970))])
+    assert ask(build, ["wedding_date"]) is None
+
+
+@pytest.mark.parametrize("hidden", ["event", "reference"])
+def test_a_private_marriage_is_not_asked_about(build, hidden):
+    ref = build.event("Marriage", private=hidden == "event")
+    ref["private"] = hidden == "reference"
+    couple(build, events=[ref])
+    assert ask(build, ["wedding_date"]) is None

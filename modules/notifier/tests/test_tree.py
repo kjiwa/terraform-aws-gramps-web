@@ -77,6 +77,14 @@ def test_load_reads_the_tree_by_handle():
     )
 
 
+def test_load_asks_for_the_family_type():
+    with mock.patch.object(tree.urllib.request, "urlopen") as urlopen:
+        urlopen.side_effect = lambda *args, **kwargs: response([])
+        tree.load(SITE, "a", datetime.datetime.now(datetime.UTC))
+    families = urllib.parse.urlsplit(requests_of(urlopen)[1].full_url)
+    assert "type" in dict(urllib.parse.parse_qsl(families.query))["keys"].split(",")
+
+
 def test_load_rejects_a_response_that_is_not_a_list():
     with mock.patch.object(tree.urllib.request, "urlopen") as urlopen:
         urlopen.return_value = response({"error": "no"})
