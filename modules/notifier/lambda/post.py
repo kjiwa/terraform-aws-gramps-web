@@ -284,7 +284,8 @@ def _lacks_wedding_date(tree, family):
 def _wedding_date_asks(tree, people):
     handles = {person["handle"] for person in people}
     lines = []
-    for family in tree.families.values():
+    # A fixed order, so the turns do not depend on the order the API answers in.
+    for family in sorted(tree.families.values(), key=lambda f: f["handle"]):
         couple = _couple(tree, family)
         if not couple or handles.isdisjoint(p["handle"] for p in couple):
             continue

@@ -523,6 +523,15 @@ def test_a_wedding_date_is_asked_for(build, date):
     assert ask(build, ["wedding_date"], people=[]) is None
 
 
+def test_wedding_dates_take_turns_in_handle_order(build):
+    for handle in ("i1", "i2", "i3", "i4"):
+        build.person(handle, handle)
+    build.family("f2", father="i3", mother="i4")
+    build.family("f1", father="i1", mother="i2")
+    asks = [ask(build, ["wedding_date"], number) for number in range(2)]
+    assert [a.line.split()[7] for a in asks] == ["i1", "i3"]
+
+
 @pytest.mark.parametrize(
     "arguments",
     [
