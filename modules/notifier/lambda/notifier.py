@@ -5,6 +5,7 @@ import datetime
 import email.utils
 import html
 import os
+import re
 import string
 import urllib.parse
 import zoneinfo
@@ -15,6 +16,7 @@ import tree
 TEMPLATE_DIR = os.path.dirname(__file__)
 PHOTO_INTRO = "Open it on your phone to share it with the photo."
 PHOTO_NOTE = " The photo needs a sign-in at {domain}."
+HEADING = re.compile(r"\*([^*]+)\*")
 BOOLEANS = {"true": True, "false": False}
 
 Config = collections.namedtuple(
@@ -51,6 +53,11 @@ def _fill(filename, values):
         return string.Template(template.read()).substitute(values)
 
 
+def _html_line(line):
+    heading = HEADING.fullmatch(line)
+    return f"<strong>{heading[1]}</strong>" if heading else line
+
+
 def render_email(site_title, domain, window, body, pick):
     """The message for a post; only one with a photo speaks of the photo."""
     date_range = post.date_range(window)
@@ -65,7 +72,7 @@ def render_email(site_title, domain, window, body, pick):
     }
     escaped = {key: html.escape(value) for key, value in values.items()}
     # Outlook ignores white-space: pre-wrap.
-    escaped["post"] = "<br>\n".join(escaped["post"].split("\n"))
+    escaped["post"] = "<br>\n".join(map(_html_line, escaped["post"].split("\n")))
     return Email(
         f"Family post for {date_range}",
         _fill("share.html", escaped),

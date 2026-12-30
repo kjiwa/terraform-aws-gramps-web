@@ -66,8 +66,20 @@ export function check(layout: State): void {
   render(layout, true);
 }
 
+// A line marked as WhatsApp marks bold (modules/notifier/lambda/post.py).
+const HEADING = /^\*([^*]+)\*$/;
+
+function postLine(line: string): Node | string {
+  const title = HEADING.exec(line)?.[1];
+  if (!title) return line;
+  const heading = document.createElement('strong');
+  heading.textContent = title;
+  return heading;
+}
+
 export function writePost(text: string): void {
-  element('post').textContent = text;
+  const lines = text.split('\n').map(postLine);
+  element('post').replaceChildren(...lines.flatMap((line, i) => (i ? ['\n', line] : [line])));
 }
 
 export function showPhoto(file: File): void {

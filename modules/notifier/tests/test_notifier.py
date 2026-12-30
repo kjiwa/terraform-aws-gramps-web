@@ -1,6 +1,8 @@
 import datetime
 import html
+import re
 import urllib.error
+import urllib.parse
 from unittest import mock
 
 import notifier
@@ -128,8 +130,31 @@ def test_html_keeps_the_post_line_by_line(build):
     page, plain = parts(run(family(build)))
     post_text = plain.split("\n\nOpen to share:")[0]
     joined = "<br>\n".join(html.escape(line) for line in post_text.split("\n"))
-    assert f">{joined}</div>" in page
+    bold = re.sub(r"\*([^*]+)\*", r"<strong>\1</strong>", joined)
+    assert f">{bold}</div>" in page
     assert "<br>\n<br>\n" in joined
+
+
+def test_headings_are_bold_in_the_html_and_marked_in_the_text(build):
+    page, plain = parts(run(family(build)))
+    heading = "Birthdays, 3 to 5 January"
+    assert f"<strong>{heading}</strong><br>\n" in page
+    assert f"*{heading}*" not in page
+    assert f"*{heading}*\n" in plain
+    link = plain.split("Open to share:\n")[1].split("\n")[0]
+    fragment = urllib.parse.urlsplit(link).fragment
+    assert urllib.parse.parse_qs(fragment)["t"][0].startswith(f"*{heading}*\n")
+
+
+def test_only_a_wholly_marked_line_is_bold():
+    window = post.window(TODAY, ["SUN"], 8, "UTC")
+    body = "*<A & B>*\nMon 4 Jan: *one*\n*one* and *two*"
+    message = notifier.render_email("Velji", "example.org", window, body, None)
+    assert (
+        "<strong>&lt;A &amp; B&gt;</strong><br>\n"
+        "Mon 4 Jan: *one*<br>\n"
+        "*one* and *two*</div>"
+    ) in message.html
 
 
 def test_prints_counts_only(build, capsys):

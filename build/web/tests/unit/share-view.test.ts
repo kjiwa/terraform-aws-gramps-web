@@ -150,4 +150,16 @@ describe('writePost', () => {
     expect(element('post').children).toHaveLength(0);
     expect(document.body.innerHTML).not.toContain('wa.me');
   });
+
+  it('shows a wholly marked line bold without its asterisks', () => {
+    writePost('*Remembering*\nMon 4 Jan: *one*\n*one* and *two*\n\n*<img src=x>*');
+    expect(element('post').textContent).toBe(
+      'Remembering\nMon 4 Jan: *one*\n*one* and *two*\n\n<img src=x>',
+    );
+    const bold = [...element('post').querySelectorAll('*')];
+    expect(bold.map((e) => [e.tagName, e.textContent])).toEqual([
+      ['STRONG', 'Remembering'],
+      ['STRONG', '<img src=x>'],
+    ]);
+  });
 });

@@ -223,19 +223,24 @@ def additions(tree):
     return people, photos
 
 
+def _heading(title):
+    """WhatsApp's bold, which the email and the share page render."""
+    return f"*{title}*"
+
+
 def _archive_section(tree, pick, domain):
     if not pick:
         return []
     person = pick.person
     return [
-        "From the family archive",
+        _heading("From the family archive"),
         family_tree.name(person) + family_tree.lifespan(tree, person),
         f"https://{domain}/person/{person['gramps_id']}",
     ]
 
 
 def _listing(heading, lines):
-    return [heading, *lines] if lines else []
+    return [_heading(heading), *lines] if lines else []
 
 
 def _additions_section(tree, window):

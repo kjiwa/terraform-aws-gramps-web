@@ -15,7 +15,8 @@ const HTML = readFileSync(
   'utf-8',
 );
 const AVIF = readFileSync(resolve(import.meta.dirname, 'fixtures/photo.avif'));
-const TEXT = 'Birthdays, 3 to 9 January\nMon 4 Jan: Amina <Velji> & family';
+const TEXT = '*Birthdays, 3 to 9 January*\nMon 4 Jan: Amina <Velji> & family';
+const SHOWN_TEXT = TEXT.replaceAll('*', '');
 const CAPTION_COPIED = 'Caption copied. Paste it under the photo.';
 const PHOTO_PATH = '/api/media/abc123/cropped/10/5/60/90/thumbnail/1600';
 const LINK = `${ORIGIN}/_share/#m=abc123&r=10,5,60,90&t=${encodeURIComponent(TEXT)}`;
@@ -116,7 +117,8 @@ test('shows the cropped photo and the post, and shares a JPEG with the text', as
   await page.goto(LINK);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Family post');
   await expect(image(page)).toBeVisible();
-  await expect(page.locator('#post')).toHaveText(TEXT, { useInnerText: true });
+  await expect(page.locator('#post')).toHaveText(SHOWN_TEXT, { useInnerText: true });
+  await expect(page.locator('#post strong')).toHaveText(['Birthdays, 3 to 9 January']);
   expect(await markup(page)).not.toContain('wa.me');
   await share(page).click();
   await expect
@@ -193,7 +195,7 @@ for (const [name, link] of [
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeHidden();
     expect(await markup(page)).not.toContain('Amina');
     await page.getByRole('button', { name: 'Try again' }).click();
-    await expect(page.locator('#post')).toHaveText(TEXT, { useInnerText: true });
+    await expect(page.locator('#post')).toHaveText(SHOWN_TEXT, { useInnerText: true });
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   });
 }
@@ -238,7 +240,7 @@ for (const [name, first] of [
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await expect(image(page)).toBeVisible();
-    await expect(page.locator('#post')).toHaveText(TEXT, { useInnerText: true });
+    await expect(page.locator('#post')).toHaveText(SHOWN_TEXT, { useInnerText: true });
     await share(page).click();
     await expect.poll(() => shared(page)).toHaveLength(1);
   });
