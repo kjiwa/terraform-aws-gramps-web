@@ -25,6 +25,7 @@ PERSON_KEYS = (
 FAMILY_KEYS = (
     "handle",
     "private",
+    "type",
     "father_handle",
     "mother_handle",
     "event_ref_list",

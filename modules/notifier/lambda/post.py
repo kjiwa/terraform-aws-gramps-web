@@ -28,9 +28,11 @@ ONE_DAY = datetime.timedelta(days=1)
 # Post numbers count share days from this Sunday.
 EPOCH = datetime.date(2000, 1, 2)
 ADDED = 0
+INVITATION = "Photos, stories and corrections are always welcome."
 
 Window = collections.namedtuple("Window", "first last since")
 Pick = collections.namedtuple("Pick", "person media rect")
+Ask = collections.namedtuple("Ask", "kind line")
 
 
 def _share_day_beside(date, days, step):
@@ -223,6 +225,97 @@ def additions(tree):
     return people, photos
 
 
+def _hidden(tree, record, kind):
+    """Whether an event of the type is private or privately referenced."""
+    return any(
+        tree.events.get(ref["ref"], {}).get("type") == kind
+        and not (
+            family_tree.public(ref) and family_tree.public(tree.events[ref["ref"]])
+        )
+        for ref in record["event_ref_list"]
+    )
+
+
+def _birthday_asks(tree, people):
+    return [
+        f"We don't have a birthday for {family_tree.name(person)}. "
+        "Do you know the day and month?"
+        for person in people
+        if family_tree.living(tree, person)
+        and not _hidden(tree, person, "Birth")
+        and not family_tree.month_day(
+            family_tree.vital(tree, person, "birth_ref_index")
+        )
+    ]
+
+
+def _story_asks(pick):
+    if not pick:
+        return []
+    name = family_tree.name(pick.person)
+    return [f"Do you have a story about {name}, or another photo?"]
+
+
+def _has_image(tree, person):
+    """A private image counts: the photo exists."""
+    return any(
+        tree.media.get(ref["ref"], {}).get("mime", "")[:6] == "image/"
+        for ref in person["media_list"]
+    )
+
+
+def _photo_asks(tree, people):
+    return [
+        f"We have no photo of {family_tree.name(person)}"
+        f"{family_tree.lifespan(tree, person)}. Does anyone have one?"
+        for person in people
+        if not family_tree.living(tree, person) and not _has_image(tree, person)
+    ]
+
+
+def _lacks_wedding_date(tree, family):
+    return (
+        family["type"] == "Married"
+        and not _wedding(tree, family)
+        and not _hidden(tree, family, "Marriage")
+    )
+
+
+def _wedding_date_asks(tree, people):
+    handles = {person["handle"] for person in people}
+    lines = []
+    for family in tree.families.values():
+        couple = _couple(tree, family)
+        if not couple or handles.isdisjoint(p["handle"] for p in couple):
+            continue
+        living = all(family_tree.living(tree, p) for p in couple)
+        if living and _lacks_wedding_date(tree, family):
+            names = " and ".join(family_tree.name(p) for p in couple)
+            lines.append(f"We don't have a wedding date for {names}. Do you know it?")
+    return lines
+
+
+def ask(tree, people, pick, number, kinds):
+    """One request of the family, over the kinds and then within one, or None."""
+    lines_by_kind = {
+        "birthday": _birthday_asks(tree, people),
+        "story": _story_asks(pick),
+        "photo": _photo_asks(tree, people),
+        "wedding_date": _wedding_date_asks(tree, people),
+        "invitation": [INVITATION],
+    }
+    due = [
+        (kind, lines)
+        for kind, lines in lines_by_kind.items()
+        if kind in kinds and lines
+    ]
+    if not due:
+        return None
+    turn, index = divmod(number, len(due))
+    kind, lines = due[index]
+    return Ask(kind, lines[turn % len(lines)])
+
+
 def _heading(title):
     """WhatsApp's bold, which the email and the share page render."""
     return f"*{title}*"
@@ -255,8 +348,8 @@ def _additions_section(tree, window):
     return [f"New since {_day_month(window.since)}: {', '.join(counts)}"]
 
 
-def text(tree, people, window, pick, domain, event_types, include_deceased):
-    """The post, or None when every section is empty."""
+def text(tree, people, window, pick, domain, event_types, include_deceased, asked=None):
+    """The post, or None when every section but the ask is empty."""
     sections = [_archive_section(tree, pick, domain)]
     if "Birth" in event_types:
         lines = birthdays(tree, people, window, include_deceased)
@@ -271,6 +364,8 @@ def text(tree, people, window, pick, domain, event_types, include_deceased):
     filled = ["\n".join(section) for section in sections if section]
     if not filled:
         return None
+    if asked:
+        filled.append("\n".join([_heading("Can you help?"), asked.line]))
     return "\n\n".join([*filled, f"The family tree: https://{domain}"])
 
 

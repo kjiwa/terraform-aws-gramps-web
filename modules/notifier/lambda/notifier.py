@@ -21,7 +21,7 @@ BOOLEANS = {"true": True, "false": False}
 Config = collections.namedtuple(
     "Config",
     "site_url site_title from_address username password_parameter timezone hour "
-    "share_days roots recipients include_deceased event_types",
+    "share_days roots recipients include_deceased event_types asks",
 )
 Email = collections.namedtuple("Email", "subject html text")
 
@@ -44,6 +44,7 @@ def _config(env):
         recipients=_items(env["RECIPIENTS"]),
         include_deceased=BOOLEANS[env["INCLUDE_DECEASED"]],
         event_types=_items(env["EVENT_TYPES"]),
+        asks=_items(env["ASKS"]),
     )
 
 
@@ -122,6 +123,7 @@ def run(config, ssm, ses, event, today):
     people = tree.scope(loaded, config.roots)
     number = post.post_number(window.first, config.share_days)
     pick = post.archive_pick(loaded, people, number)
+    asked = post.ask(loaded, people, pick, number, config.asks)
     domain = urllib.parse.urlsplit(config.site_url).netloc
     body = post.text(
         loaded,
@@ -131,6 +133,7 @@ def run(config, ssm, ses, event, today):
         domain,
         config.event_types,
         config.include_deceased,
+        asked,
     )
     if body is None:
         print(f"nothing to post for {post.date_range(window)}; sent nothing")
@@ -139,7 +142,8 @@ def run(config, ssm, ses, event, today):
     lines = sum(map(bool, body.split("\n")))
     print(
         f"sent the post: {len(people)} people in scope, {lines} lines, "
-        f"{len(config.recipients)} recipients"
+        f"{len(config.recipients)} recipients, "
+        f"{f'ask {asked.kind}' if asked else 'no ask'}"
     )
 
 
