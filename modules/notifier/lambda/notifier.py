@@ -15,7 +15,6 @@ import tree
 
 TEMPLATE_DIR = os.path.dirname(__file__)
 PHOTO_INTRO = "Open it on your phone to share it with the photo."
-PHOTO_NOTE = " The photo needs a sign-in at {domain}."
 HEADING = re.compile(r"\*([^*]+)\*")
 BOOLEANS = {"true": True, "false": False}
 
@@ -59,16 +58,15 @@ def _html_line(line):
 
 
 def render_email(site_title, domain, window, body, pick):
-    """The message for a post; only one with a photo speaks of the photo."""
+    """The message for a post; only one with a photo invites sharing it."""
     date_range = post.date_range(window)
     values = {
         "date_range": date_range,
         "photo_intro": PHOTO_INTRO if pick else "",
-        "photo_note": PHOTO_NOTE.format(domain=domain) if pick else "",
+        "domain": domain,
         "post": body,
         "share_url": post.share_url(domain, body, pick),
         "site_title": site_title,
-        "text_url": post.text_url(body),
     }
     escaped = {key: html.escape(value) for key, value in values.items()}
     # Outlook ignores white-space: pre-wrap.

@@ -287,7 +287,3 @@ def share_url(domain, text, pick=None):
         fields.append(f"r={','.join(map(str, pick.rect))}")
     fields.append(f"t={_encoded(text)}")
     return f"https://{domain}/_share/#{'&'.join(fields)}"
-
-
-def text_url(text):
-    return f"https://wa.me/?text={_encoded(text)}"

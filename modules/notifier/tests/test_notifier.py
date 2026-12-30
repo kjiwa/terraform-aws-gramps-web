@@ -27,6 +27,10 @@ ENV = {
     "EVENT_TYPES": "Birth,Marriage",
 }
 SHARE = {"mode": "share"}
+FOOTER = (
+    "Sent to the people who post for Velji, Dhanani family. "
+    "Opening the post needs a sign-in at example.org."
+)
 
 
 def config(**changes):
@@ -87,14 +91,11 @@ def test_sends_both_parts_to_the_recipients(build):
     assert "Mon 4 Jan: Amina Velji" in page
     assert "Mon 4 Jan: Amina Velji" in plain
     assert 'href="https://example.org/_share/#m=m1&amp;t=' in page
-    assert 'href="https://wa.me/?text=' in page
     assert "\nOpen to share:\nhttps://example.org/_share/#m=m1&t=" in plain
-    assert "\nShare text only:\nhttps://wa.me/?text=" in plain
-    footer = (
-        "Sent to the people who post for Velji, Dhanani family. "
-        "The photo needs a sign-in at example.org."
+    assert (
+        page.count("<a href=") == 1 and plain.count("https://example.org/_share/") == 1
     )
-    assert footer in page and footer in plain
+    assert FOOTER in page and FOOTER in plain
     assert notifier.PHOTO_INTRO in page
 
 
@@ -112,7 +113,7 @@ def test_without_a_photo_nothing_speaks_of_one(build):
     page, plain = parts(run(family(build)))
     for part in (page, plain):
         assert "photo" not in part.lower()
-        assert "post for Velji, Dhanani family." in part
+        assert FOOTER in part
     assert 'href="https://example.org/_share/#t=' in page
 
 

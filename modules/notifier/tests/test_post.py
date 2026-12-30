@@ -353,9 +353,3 @@ def test_share_url_without_crop_or_photo():
     uncropped = post.share_url("example.org", "x", post.Pick({}, "abc", None))
     assert fragment(uncropped) == {"m": "abc", "t": "x"}
     assert fragment(post.share_url("example.org", "x")) == {"t": "x"}
-
-
-def test_text_url_round_trips():
-    parts = urllib.parse.urlsplit(post.text_url(AWKWARD))
-    assert (parts.netloc, parts.fragment) == ("wa.me", "")
-    assert dict(urllib.parse.parse_qsl(parts.query)) == {"text": AWKWARD}

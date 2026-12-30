@@ -148,7 +148,6 @@ describe('writePost', () => {
   it('sets the text as text', () => {
     expect(element('post').textContent).toBe(TEXT);
     expect(element('post').children).toHaveLength(0);
-    expect(document.body.innerHTML).not.toContain('wa.me');
   });
 
   it('shows a wholly marked line bold without its asterisks', () => {

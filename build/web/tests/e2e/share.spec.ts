@@ -119,7 +119,10 @@ test('shows the cropped photo and the post, and shares a JPEG with the text', as
   await expect(image(page)).toBeVisible();
   await expect(page.locator('#post')).toHaveText(SHOWN_TEXT, { useInnerText: true });
   await expect(page.locator('#post strong')).toHaveText(['Birthdays, 3 to 9 January']);
-  expect(await markup(page)).not.toContain('wa.me');
+  const links = await page
+    .locator('a')
+    .evaluateAll((all) => all.map((a) => a.getAttribute('href')));
+  expect(links.filter((href) => /^https?:/.test(href ?? ''))).toEqual([]);
   await share(page).click();
   await expect
     .poll(() => shared(page))
