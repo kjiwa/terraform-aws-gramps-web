@@ -60,6 +60,7 @@ resource "aws_lambda_function" "this" {
       RECIPIENTS         = var.share_post == null ? "" : join(",", var.share_post.recipients)
       INCLUDE_DECEASED   = tostring(var.include_deceased)
       EVENT_TYPES        = join(",", var.event_types)
+      ASKS               = var.share_post == null ? "" : join(",", var.share_post.asks)
     }
   }
 
