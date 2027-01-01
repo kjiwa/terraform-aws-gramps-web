@@ -6,10 +6,10 @@
 # per request. After the map files are rewritten in place, a reload switches
 # the mode. The plain listener (8080, published on loopback only) serves
 # without the secret, and the secret never reaches the app. With the activity
-# switch on, token requests and provider sign-in callbacks on 443, and nothing
-# else, are logged to a file with the bearer token's subject; an account link is
-# not. A stand-in app echoes the header it receives and answers a callback as
-# its "case" argument says.
+# switch on, token requests, provider sign-in callbacks and accepted app loads
+# on 443, and nothing else, are logged to a file with the bearer token's
+# subject; an account link is not. A stand-in app echoes the header it receives
+# and answers a callback or an app load as its "case" argument says.
 # Skipped without a reachable Docker daemon or the image.
 set -eu
 
@@ -164,10 +164,21 @@ check_unlogged() {
   public_post /api/token >/dev/null
   public_post /API/TOKEN/ >/dev/null
   public_post /api/token/create_owner/ >/dev/null
+  public_post /api/metadata/ >/dev/null
+  probe "$TAG-local" "http://$LOCAL_IP:8080/api/metadata/" >/dev/null
   probe "$TAG-local" -X POST "http://$LOCAL_IP:8080/api/token/" >/dev/null
   probe "$TAG-local" -X POST "http://$LOCAL_IP:8080/api/token/refresh/" >/dev/null
   logged /api/token/ -A curl >/dev/null
-  assert_eq "GETs, other paths and the 8080 listener log nothing" "1" "$(($(log_count) - _check_unlogged_before))"
+  assert_eq "other methods and paths and the 8080 listener log nothing" "1" "$(($(log_count) - _check_unlogged_before))"
+}
+
+check_app_loads() {
+  assert_eq "an app load with a token logs its subject" "/api/metadata/ 200 user=$SUBJECT client=other" \
+    "$(logged_get /api/metadata/ -A curl -H "Authorization: Bearer $(jwt "{\"sub\":\"$SUBJECT\"}")")"
+  _check_app_loads_before="$(log_count)"
+  assert_eq "the app refuses an app load" "401" "$(public_get "/api/metadata/?case=refused")"
+  logged /api/token/ -A curl >/dev/null
+  assert_eq "a refused app load logs nothing" "1" "$(($(log_count) - _check_app_loads_before))"
 }
 
 # check_callback DESCRIPTION PROVIDER CASE STATUS
@@ -230,6 +241,7 @@ check_switch_off() {
   public_post /api/token/ >/dev/null
   public_post /api/token/refresh/ >/dev/null
   public_get "$CALLBACK/google?case=signin" >/dev/null
+  public_get /api/metadata/ >/dev/null
   sleep 1
   assert_eq "switch off after reload: nothing logged" "0" "$(($(log_count) - _check_switch_off_before))"
 }
@@ -244,6 +256,7 @@ check_activity() {
   check_client firefox "$UA_FIREFOX $UA_NOTIFIER"
   check_unlogged
   check_callbacks
+  check_app_loads
   check_refused
   check_switch_off
 }
@@ -260,6 +273,12 @@ server {
     listen 5000;
     location = /api/token/ {
         return 403;
+    }
+    location = /api/metadata/ {
+        if ($arg_case = refused) {
+            return 401;
+        }
+        return 200 "{}";
     }
     location ~ ^/api/oidc/callback/ {
         if ($arg_case = signin) {
