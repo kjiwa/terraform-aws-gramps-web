@@ -138,6 +138,10 @@ check_subjects() {
 
   _check_subjects_anon="/api/token/refresh/ 200 user=- client=other"
   assert_eq "a header that is not a token logs user=-" "$_check_subjects_anon" "$(refresh_line notatoken)"
+  assert_eq "a header naming a second token logs user=-" "$_check_subjects_anon" \
+    "$(refresh_line "$_check_subjects_token, Bearer $_check_subjects_token")"
+  assert_eq "a token followed by another word logs user=-" "$_check_subjects_anon" \
+    "$(refresh_line "$_check_subjects_token x")"
   assert_eq "a payload that is not JSON logs user=-" "$_check_subjects_anon" "$(refresh_line "$(jwt hello)")"
   assert_eq "a payload that is not base64 logs user=-" "$_check_subjects_anon" "$(refresh_line 'a.!!!.c')"
   assert_eq "a null payload logs user=-" "$_check_subjects_anon" "$(refresh_line "$(jwt null)")"
