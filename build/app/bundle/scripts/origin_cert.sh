@@ -62,9 +62,11 @@ export_certificate() {
 }
 
 # $1 = work dir. Both files land via rename, key first, so a reader never sees
-# a half-written file.
+# a half-written file. openssl opens its console before it reads the
+# passphrase file and fails where stdin cannot be one (a connected socket on
+# macOS), so it gets /dev/null.
 install_pem_files() {
-  openssl pkey -in "$1/export.pem" -passin "file:$1/passphrase" -out "$1/privkey.pem"
+  openssl pkey -in "$1/export.pem" -passin "file:$1/passphrase" -out "$1/privkey.pem" </dev/null
   sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p' "$1/export.pem" >"$1/fullchain.pem"
   grep -q 'END CERTIFICATE' "$1/fullchain.pem"
   mv "$1/privkey.pem" "$TLS_DIR/privkey.pem"

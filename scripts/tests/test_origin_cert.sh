@@ -79,6 +79,11 @@ main() {
   assert_eq "new serial reloads the proxy" "1" "$(count_calls 'docker compose .* exec -T proxy nginx -s reload')"
   assert_eq "stamp tracks the serial" "02" "$(cat "$ORIGIN_TLS_DIR/serial")"
 
+  STUB_SERIAL=03
+  assert_status "decrypts the key with a socket on stdin" 0 \
+    python3 "$TESTS_DIR/socket_stdin.py" sh "$SCRIPT"
+  assert_eq "a socket on stdin still installs the certificate" "03" "$(cat "$ORIGIN_TLS_DIR/serial")"
+
   assert_status "unknown flag is refused" 2 sh "$SCRIPT" --bogus
   finish
 }
