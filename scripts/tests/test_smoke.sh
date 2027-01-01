@@ -35,7 +35,7 @@ PATH="$WORK/bin:$PATH"
 
 # A complete image: the baked scripts, logrotate and the activity log's policy.
 build_root() {
-  rm -rf "$WORK/root"
+  rm -rf "${WORK:?}/root"
   mkdir -p "$WORK/root/usr/local/bin" "$WORK/root/usr/sbin" "$WORK/root/etc/logrotate.d"
   printf '#!/bin/sh\n' >"$WORK/root/usr/sbin/logrotate"
   chmod +x "$WORK/root/usr/sbin/logrotate"

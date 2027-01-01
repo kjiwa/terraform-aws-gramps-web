@@ -53,7 +53,7 @@ PATH="$WORK/bin:$PATH"
 # Both templates are on v3 with the old AMI; the newest AMIs are 1 day old; one
 # instance runs the old arm64 AMI (49 days old).
 reset_fixtures() {
-  rm -f "$STUB_DIR"/*
+  rm -f "${STUB_DIR:?}"/*
   cat >"$STUB_DIR/describe-images.json" <<'JSON'
 {"Images":[
   {"ImageId":"ami-arm-new","Architecture":"arm64","CreationDate":"2026-11-18T10:00:00.000Z"},
