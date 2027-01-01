@@ -2,6 +2,17 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.23.1] - 2026-12-31
+
+### Fixed
+
+- A Gramps Web setting holding `<`, `>`, `&` or `$` did not reach the container as written, whether from `api.extra`, `llm.system_prompt` or any other value of the `gramps-env` parameter. Terraform's `jsonencode` wrote the first three as `\u003c`, `\u003e` and `\u0026`, which Docker Compose passes through as that text, and Compose replaced `$name` with nothing. A string is now written with only a backslash, a double quote and a dollar sign escaped, and a newline, carriage return or tab as `\n`, `\r` or `\t`.
+- A `gramps-env` over 4,096 bytes, the limit of the Standard SSM parameter that holds it, fails at plan with an error naming `llm.system_prompt`. It failed at apply before.
+
+### Upgrade
+
+- Move the module ref to `v1.23.1`; `source_branch` stays `release-1.23`, which moves with the tag. `terraform init`, then apply. The plan changes the `gramps-env` parameter only if a setting holds one of those characters, and the corrected value reaches the container at the next `scripts/deploy.sh --root <root> gramps`. Otherwise it changes nothing.
+
 ## [1.23.0] - 2026-12-31
 
 ### Changed
