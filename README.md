@@ -65,7 +65,7 @@ The measured column is one small production deployment for one full month, offer
 
 The estimated column is computed from the measured one, not measured: the same deployment on Spot with `backup.mode = "disabled"`, no chat, no status page, one domain, and no keel audit or DNSSEC, rounded to whole dollars and before tax. Without backups there is no recovery from data loss, and each Spot reclaim costs a few minutes of outage. On-Demand, the module default, adds about 13 USD a month; the cheapest eligible type, t4g.medium, costs 24.53 USD a month at 0.0336 USD per hour in us-east-1.
 
-`status.user_activity` adds CloudWatch log charges, estimated here from us-east-1 list prices for 1 MB of log lines a month (about 8,000 token requests): 0.0005 USD to ingest at 0.50 USD per GB, under 0.0004 USD to store a year of lines at 0.03 USD per GB-month, and under 0.007 USD for 100 uncached page loads that each scan 13 MB at 0.005 USD per GB.
+`status.user_activity` adds CloudWatch log charges, estimated here from us-east-1 list prices for 1 MB of log lines a month (about 8,000 lines): 0.0005 USD to ingest at 0.50 USD per GB, under 0.0004 USD to store a year of lines at 0.03 USD per GB-month, and under 0.007 USD for 100 uncached page loads that each scan 13 MB at 0.005 USD per GB.
 
 No Bedrock line item appeared; chat is billed per token. Spot prices, instance size, volume size, and chat usage move the total. Each cost-bearing input states its price in the [module reference](#module-reference).
 
@@ -300,9 +300,9 @@ CodePipeline and CodeBuild pull `build/` and `scripts/` from `repo_url` on `sour
 
 ```hcl
 module "gramps_web" {
-  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.22.0"
+  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.23.0"
   repo_url      = "https://github.com/<you>/terraform-aws-gramps-web"
-  source_branch = "release-1.22"
+  source_branch = "release-1.23"
   # ...
 }
 ```
@@ -340,7 +340,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
    terraform init
    terraform apply -target=module.gramps_web.aws_codeconnections_connection.github \
      -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.22
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.23
    ```
 
 4. Approve it: in the console, open Developer Tools, Settings, Connections, update the pending `gramps-web` connection, and install the GitHub app on your fork.
@@ -349,7 +349,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
 
    ```sh
    terraform apply -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.22
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.23
    ```
 
    The first apply in a new account can fail while the Auto Scaling group launches its first instance ("Authentication Failure"); re-running the apply succeeded in testing. The status page at `/_status` is off by default: set `status = { enabled = true }` on the module (`min_role` picks who may view it) after raising the account's Lambda concurrency quota (see the `status` input).
@@ -463,7 +463,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | rightsize | Scale-back to the cheapest Spot pool (object); off unless schedule is set. schedule is a systemd OnCalendar expression, optionally with a timezone suffix, and applies on the next instance replacement. min\_uptime\_hours is the churn bound between forced replacements. | ```object({ schedule = optional(string) min_uptime_hours = optional(number, 3) })``` | `{}` | no |
 | site\_title | Site name shown on error pages (string), or empty to use primary\_domain. | `string` | `""` | no |
 | spot | Spot capacity (object). enabled runs Spot only at a fraction of the On-Demand price, and each reclaim costs an outage plus an alert email. Measured on a prod deployment, 2026-10-21 to 2026-11-11: 10 reclaims (about 3 a week), a median outage of 4 minutes, p90 6 minutes, range 2 to 7. allocation\_strategy is price-capacity-optimized, capacity-optimized or lowest-price; rightsize needs lowest-price. | ```object({ enabled = optional(bool, false) allocation_strategy = optional(string, "price-capacity-optimized") })``` | `{}` | no |
-| status | Operational status page at /\_status (object); off unless enabled. min\_role is the lowest Gramps Web role that may view it (nobody locks it). host\_metrics adds disk and memory panels and a disk alarm, billed per custom metric and alarm per month. volume\_metrics adds exact byte metrics, needs host\_metrics and a base-AMI rebuild. cost adds a Cost Explorer panel at 0.01 USD per call on a Lambda cold start. public\_reliability serves redacted uptime history at /\_status/public and cannot combine with min\_role nobody. user\_activity adds a card of each user's last activity and sign-in counts, from proxy token requests and provider sign-ins kept 365 days in CloudWatch and billed per GB stored and scanned; it needs min\_role owner or admin, takes effect at the next deploy and needs an AMI built at or after this release. The status Lambda reserves 10 concurrent executions and Lambda keeps 100 unreserved, so the account's Lambda concurrency quota must be at least 110; new accounts often start at 10, so request an increase first. | ```object({ enabled = optional(bool, false) min_role = optional(string, "owner") host_metrics = optional(bool, false) volume_metrics = optional(bool, false) cost = optional(bool, false) public_reliability = optional(bool, false) user_activity = optional(bool, false) })``` | `{}` | no |
+| status | Operational status page at /\_status (object); off unless enabled. min\_role is the lowest Gramps Web role that may view it (nobody locks it). host\_metrics adds disk and memory panels and a disk alarm, billed per custom metric and alarm per month. volume\_metrics adds exact byte metrics, needs host\_metrics and a base-AMI rebuild. cost adds a Cost Explorer panel at 0.01 USD per call on a Lambda cold start. public\_reliability serves redacted uptime history at /\_status/public and cannot combine with min\_role nobody. user\_activity adds a card of each user's last activity and sign-in counts, from proxy token requests, app loads and provider sign-ins kept 365 days in CloudWatch and billed per GB stored and scanned; it needs min\_role owner or admin, takes effect at the next deploy and needs an AMI built at or after this release. The status Lambda reserves 10 concurrent executions and Lambda keeps 100 unreserved, so the account's Lambda concurrency quota must be at least 110; new accounts often start at 10, so request an increase first. | ```object({ enabled = optional(bool, false) min_role = optional(string, "owner") host_metrics = optional(bool, false) volume_metrics = optional(bool, false) cost = optional(bool, false) public_reliability = optional(bool, false) user_activity = optional(bool, false) })``` | `{}` | no |
 
 ## Outputs
 

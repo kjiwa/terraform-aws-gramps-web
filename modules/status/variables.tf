@@ -192,7 +192,7 @@ variable "spot_interruptions_log_group" {
 }
 
 variable "user_activity_log_group" {
-  description = "Name of the log group holding the proxy's token requests and provider sign-ins (modules/compute output). The plugin queries it for the Activity card; null adds no grant and no card."
+  description = "Name of the log group holding the proxy's token requests, app loads and provider sign-ins (modules/compute output). The plugin queries it for the Activity card; null adds no grant and no card."
   type        = string
   default     = null
 }
