@@ -2,6 +2,21 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.23.0] - 2026-12-31
+
+### Changed
+
+- The [Activity card](docs/status-page.md#activity-card) shows a user as active at their first app load after a sign-in, not at their first token refresh up to 15 minutes later. The proxy also logs each `GET /api/metadata/` the app answers 200, and the card counts it as activity.
+- A provider sign-in to an account no owner has enabled is counted in a new row, "Sign-ins held for approval in 30 days", shown with a provider configured. It no longer counts as a failed sign-in.
+
+### Fixed
+
+- The activity log names a user only when the `Authorization` header is one whole bearer token. Given any other header the app can accept a token from the query string, so a signed-in user could have had a line logged, and the card show activity, under another user's ID.
+
+### Upgrade
+
+- Move the module ref to `v1.23.0` and `source_branch` to `release-1.23`. `terraform init`, apply, then `scripts/deploy.sh --root <root> gramps`, which gives the proxy its new configuration. The plan updates the pipeline's source branch and the build projects and, with `status.user_activity` on, the status function's code and the description of the activity switch's parameter. It changes no launch template or Auto Scaling group, so it starts no instance refresh, and the instance's AMI need not change. Lines logged before the deploy stay as they are, so a user who signed in and left within 15 minutes appears as active at their next visit.
+
 ## [1.22.0] - 2026-12-29
 
 ### Added

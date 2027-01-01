@@ -45,7 +45,7 @@ Instance IDs, instance types, zones, deployment IDs, and descriptions stay priva
 | Change log | The availability recorder's Lambda appends one line per finished CodeDeploy deployment and ASG instance refresh, from EventBridge events. | Changes. |
 | Spot interruption log | An EventBridge rule writes every EC2 Spot Interruption Warning to a log group (365-day retention). | Spot reclaim counts. |
 | Cause markers | SSM parameters holding `{time, instance_id}`, written by the host watchdogs and `scripts/backup.sh`. | Cause attribution. |
-| Activity log | The proxy logs token requests and provider sign-ins; the CloudWatch agent ships them to `/gramps-web/user-activity` (365-day retention). | The Activity card. |
+| Activity log | The proxy logs token requests, app loads and provider sign-ins; the CloudWatch agent ships them to `/gramps-web/user-activity` (365-day retention). | The Activity card. |
 | CodeDeploy and Auto Scaling | Read directly by the status Lambda for the live panels, and by the recorder for cause attribution. | Deployment, host, and the pulled causes below. |
 
 An outage is recorded only when the `site_down` alarm fires, so outages shorter than its threshold (about two minutes) never become an incident. Outage start and end come from the per-minute `SiteUp` series, not from the alarm timestamps. The start is the first failing minute; the end is the first passing minute after the last failing one.
@@ -56,23 +56,25 @@ An outage is recorded only when the `site_down` alarm fires, so outages shorter 
 
 | Row | Value |
 |---|---|
-| Active in 24 hours, 7 days, 30 days, 365 days | Users with an accepted token refresh in the window. The first row's caption says so on the page. |
+| Active in 24 hours, 7 days, 30 days, 365 days | Users with an accepted app load or token refresh in the window. The first row's caption says so on the page. |
 | Sign-ins in 30 days | Password sign-ins the app answered 200, and provider sign-ins whose callback redirected with a sign-in code (302). |
-| Failed sign-ins in 30 days | Password sign-ins answered 403, and provider callbacks answered with any other status. |
-| One per user with activity, most recent first | The full name, or the username without one, with the username in brackets when users share a name; the UTC date of the last accepted token refresh; and the role. |
+| Sign-ins held for approval in 30 days | Provider callbacks the app answered 200, its page for an account no owner has enabled. Present only with the per-method captions. |
+| Failed sign-ins in 30 days | Password sign-ins answered 403, and provider callbacks answered with any status but 302 and 200. |
+| One per user with activity, most recent first | The full name, or the username without one, with the username in brackets when users share a name; the UTC date of the last accepted app load or token refresh; and the role. |
 | No activity in 365 days (N) | A closed group of the other users, by name, each with its role. Absent when every user has activity. |
 
-With a provider configured, or a provider sign-in accepted in the last 30 days, both sign-in rows are totals over every method and each caption gives the count per method, for example "Accepted by the site: 9 by password, 3 with Google, 2 with Microsoft.". Otherwise both count password sign-ins and say so.
+With a provider configured, or a provider sign-in accepted in the last 30 days, the sign-in rows are totals over every method and each caption gives the count per method, for example "Accepted by the site: 9 by password, 3 with Google, 2 with Microsoft.". Otherwise there are two rows, which count password sign-ins and say so.
 
 Limits:
 
-- A provider callback that does not redirect with a sign-in code counts as failed, including a disabled account awaiting approval (200), a provider error (401) and a rate limit (429). Linking a provider to an account is not a sign-in and is not logged.
-- A sign-in, by password or provider, is logged without a user and counts only in the sign-in rows. A user appears as active at the first token refresh. Access tokens last 15 minutes, and the app refreshes one that has expired or is about to, in the same visit or a later one.
-- Only refreshes answered 200 count as activity, because the token's subject is read without verifying its signature.
+- The held row counts attempts, not accounts, and an attempt stays in the count after an owner enables the account. A password sign-in to an account not yet enabled is answered 403, like a wrong password, and counts as failed.
+- A provider callback answered with any status but 302 and 200 counts as failed, including a provider error (401) and a rate limit (429). Linking a provider to an account is not a sign-in and is not logged.
+- A sign-in, by password or provider, is logged without a user and counts only in the sign-in rows. A user appears as active at the next app load: the Gramps Web frontend requests `/api/metadata/` with the user's token each time it loads, which it does straight after a sign-in, and after each edit. A client that never requests that path, such as a script, appears at its first token refresh, once its 15-minute access token has expired.
+- Only app loads and refreshes answered 200 count as activity, because the token's subject is read without verifying its signature.
 - The card is cached for 30 seconds across viewers.
 - A user who has since been deleted stays in the window counts but has no row. If `/api/users/` fails, a Users row reads "Unavailable" in place of the user rows and the group.
 
-**What is logged.** One line for each `POST /api/token/`, `POST /api/token/refresh/` and `GET /api/oidc/callback/<provider>` (account links excepted) on the public listener that passes the origin check: time, path, status, the user's GUID or `-` (always `-` for a callback), and the browser family (Edge, Firefox, Chrome, Safari or other). A User-Agent starting `gramps-web-notifier`, which the weekly post sends, is marked `notifier` in place of a browser family. With `notifications` on, the card leaves accepted password sign-ins so marked out of the sign-in count; refused ones are counted as failed. CloudWatch keeps the lines for 365 days. The instance also keeps a local file, rotated monthly with two old copies.
+**What is logged.** One line for each `POST /api/token/`, `POST /api/token/refresh/` and `GET /api/oidc/callback/<provider>` (account links excepted), and for each `GET /api/metadata/` the app answered 200, on the public listener that passes the origin check: time, path, status, the user's GUID or `-` (always `-` for a callback), and the browser family (Edge, Firefox, Chrome, Safari or other). A User-Agent starting `gramps-web-notifier`, which the weekly post sends, is marked `notifier` in place of a browser family. With `notifications` on, the card leaves accepted password sign-ins so marked out of the sign-in count; refused ones are counted as failed. CloudWatch keeps the lines for 365 days. The instance also keeps a local file, rotated monthly with two old copies.
 
 **Turning it on.** Apply, then deploy: the deploy reads the switch. The instance must run an AMI built from release 1.15 or later, which carries the CloudWatch agent entry and the rotation. An [AMI build](../README.md#base-ami) replaces a running instance only when its AMI is older than `ami_max_age_days`. To move to the new AMI at once, with an outage of minutes:
 

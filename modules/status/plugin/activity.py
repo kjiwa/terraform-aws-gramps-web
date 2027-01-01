@@ -1,5 +1,5 @@
 """The status page's Activity card: who used the site, from the proxy's log of
-token requests and provider sign-ins, and the site's own user list.
+token requests, app loads and provider sign-ins, and the site's own user list.
 """
 
 import collections
@@ -22,18 +22,33 @@ USERS_TIMEOUT_S = 4
 
 TOKEN_PATH = "/api/token/"
 CALLBACK_PATH = "/api/oidc/callback/"
+REFRESH_PATH = "/api/token/refresh/"
+APP_LOAD_PATH = "/api/metadata/"
 PASSWORD = "password"
 PROVIDER_NAMES = {"google": "Google", "microsoft": "Microsoft"}
-# (accepted, label, caption with password alone, caption lead-in over methods)
+ACCEPTED = "accepted"
+HELD = "held"
+FAILED = "failed"
+# The app answers 200, with its "Account Under Review" page, for an account no owner
+# has enabled.
+CALLBACK_OUTCOMES = {"302": ACCEPTED, "200": HELD}
+PASSWORD_OUTCOMES = {"200": ACCEPTED, "403": FAILED}
+# (outcome, label, caption with password alone, caption lead-in over methods)
 SIGN_IN_ROWS = (
     (
-        True,
+        ACCEPTED,
         "Sign-ins",
         "Password sign-ins the site accepted.",
         "Accepted by the site",
     ),
     (
-        False,
+        HELD,
+        "Sign-ins held for approval",
+        None,
+        "Attempts on an account an owner had not yet enabled",
+    ),
+    (
+        FAILED,
         "Failed sign-ins",
         "Password sign-ins the site refused.",
         "Refused or failed",
@@ -46,10 +61,11 @@ UNCOUNTED = "The weekly post's own sign-ins are not counted."
 
 # The proxy's log line (build/app/bundle/nginx.conf).
 PARSE_LINE = 'parse @message "* * * user=* client=*" as at, uri, status, user, client'
-# The subject is read unverified, so only an accepted token counts.
+# The subject is read unverified, so only a request the app accepted counts.
 LAST_ACTIVE_QUERY = (
     f"{PARSE_LINE}"
-    ' | filter uri = "/api/token/refresh/" and status = "200" and user != "-"'
+    f' | filter uri in ["{REFRESH_PATH}", "{APP_LOAD_PATH}"]'
+    ' and status = "200" and user != "-"'
     " | stats max(@timestamp) as last by user"
 )
 SIGN_IN_QUERY = (
@@ -59,8 +75,7 @@ SIGN_IN_QUERY = (
 )
 
 ACTIVE_CAPTION = (
-    "Users whose signed-in session renewed in the window."
-    " A new sign-in counts at its first renewal."
+    "Users who opened the site, or whose signed-in session renewed, in the window."
 )
 USERS_UNAVAILABLE = {
     "label": "Users",
@@ -150,7 +165,7 @@ def parse_last_active(rows):
 
 
 def parse_sign_ins(rows, notifier):
-    """Counter of (method, accepted), without the weekly post's own where one runs."""
+    """Counter of (method, outcome), without the weekly post's own where one runs."""
     counts = collections.Counter()
     for row in rows:
         outcome = sign_in_outcome(row["uri"], row["status"])
@@ -160,15 +175,15 @@ def parse_sign_ins(rows, notifier):
 
 
 def weekly_post(row, outcome):
-    return outcome == (PASSWORD, True) and row.get("client") == NOTIFIER_CLIENT
+    return outcome == (PASSWORD, ACCEPTED) and row.get("client") == NOTIFIER_CLIENT
 
 
 def sign_in_outcome(uri, status):
-    """(method, accepted) for a log line, or None for one that is neither."""
+    """(method, outcome) for a log line, or None for one that has no outcome."""
     if uri != TOKEN_PATH:
-        return uri.removeprefix(CALLBACK_PATH), status == "302"
-    if status in ("200", "403"):
-        return PASSWORD, status == "200"
+        return uri.removeprefix(CALLBACK_PATH), CALLBACK_OUTCOMES.get(status, FAILED)
+    if status in PASSWORD_OUTCOMES:
+        return PASSWORD, PASSWORD_OUTCOMES[status]
     return None
 
 
@@ -214,15 +229,22 @@ def window_rows(last_active, now):
 
 
 def sign_in_rows(counts, providers, notifier):
-    """Accepted and failed totals; with providers, each caption splits its total."""
+    """One total per outcome; with providers, each caption splits its total."""
     methods = sign_in_methods(counts, providers)
     rows = []
-    for accepted, label, password_only, lead_in in SIGN_IN_ROWS:
-        by_method = {method: counts[method, accepted] for method in methods}
+    for outcome, label, password_only, lead_in in SIGN_IN_ROWS:
+        # A password sign-in is never held, so password alone has no such row.
+        by_method = {
+            method: counts[method, outcome]
+            for method in methods
+            if (method, outcome) != (PASSWORD, HELD)
+        }
+        if not by_method:
+            continue
         caption = password_only
         if methods != [PASSWORD]:
             caption = f"{lead_in}: {method_split(by_method)}."
-        if notifier and accepted:
+        if notifier and outcome == ACCEPTED:
             caption = f"{caption} {UNCOUNTED}"
         rows.append(
             {
@@ -240,7 +262,9 @@ def sign_in_methods(counts, providers):
     Anyone can request an unconfigured provider's callback, so its failures
     alone do not list it.
     """
-    signed_in = {method for (method, accepted), n in counts.items() if accepted and n}
+    signed_in = {
+        method for (method, outcome), n in counts.items() if outcome == ACCEPTED and n
+    }
     return [PASSWORD, *providers, *sorted(signed_in - {PASSWORD, *providers})]
 
 
