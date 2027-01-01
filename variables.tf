@@ -544,7 +544,7 @@ variable "api" {
 }
 
 variable "llm" {
-  description = "AI chat assistant on Bedrock (object); off unless enabled, and billed per token when on. model_id is the Bedrock model or inference-profile ID without the bedrock: prefix; region is the invocation region (empty for the module's region). max_requests, max_tokens and max_context_length bound each chat run; system_prompt overrides the agent prompt. hourly_token_alarm is the token count per hour that alarms to alert_email, 0 to disable."
+  description = "AI chat assistant on Bedrock (object); off unless enabled, and billed per token when on. model_id is the Bedrock model or inference-profile ID without the bedrock: prefix; region is the invocation region (empty for the module's region). max_requests, max_tokens and max_context_length bound each chat run; system_prompt replaces the built-in agent prompt; it shares one 4,096-byte SSM parameter with the other Gramps Web settings. hourly_token_alarm is the token count per hour that alarms to alert_email, 0 to disable."
   type = object({
     enabled            = optional(bool, false)
     model_id           = optional(string, "us.anthropic.claude-haiku-4-5-20251001-v1:0")

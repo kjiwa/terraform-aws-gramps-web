@@ -229,16 +229,40 @@ resource "aws_ssm_parameter" "instance_runtime" {
   }
 }
 
+# Compose reads gramps-env as an env_file: inside double quotes it reads
+# backslash escapes and expands $name, and passes anything else through, the
+# \u escapes jsonencode writes for <, > and & included.
+locals {
+  gramps_env_quoted = {
+    for k, v in local.gramps_env : k => "\"${replace(replace(replace(replace(replace(replace(v,
+    "\\", "\\\\"), "\"", "\\\""), "$", "\\$"), "\n", "\\n"), "\r", "\\r"), "\t", "\\t")}\""
+    if v != null && startswith(jsonencode(v), "\"")
+  }
+
+  gramps_env_file = join("\n", concat(
+    ["# rendered by terraform from var.api / var.llm / var.oidc; do not edit"],
+    [for k in sort(keys(local.gramps_env)) : "GRAMPSWEB_${k}=${lookup(local.gramps_env_quoted, k, jsonencode(local.gramps_env[k]))}" if local.gramps_env[k] != null],
+  ))
+
+  # UTF-8 bytes: base64 writes 4 characters for 3 bytes, less one per "=".
+  gramps_env_base64 = base64encode(local.gramps_env_file)
+  gramps_env_bytes  = length(local.gramps_env_base64) * 3 / 4 - (length(local.gramps_env_base64) - length(replace(local.gramps_env_base64, "=", "")))
+}
+
 resource "aws_ssm_parameter" "gramps_env" {
   name        = "/gramps-web/${var.env}/gramps-env"
   description = "Non-secret Gramps Web API env (GRAMPSWEB_* KEY=value lines, upstream keys), consumed by the CodeDeploy after_install hook via docker compose's env_file:."
   type        = "String"
-  value = join("\n", concat(
-    ["# rendered by terraform from var.api / var.llm / var.oidc; do not edit"],
-    [for k in sort(keys(local.gramps_env)) : "GRAMPSWEB_${k}=${jsonencode(local.gramps_env[k])}" if local.gramps_env[k] != null],
-  ))
+  value       = local.gramps_env_file
 
   tags = {
     Name = "gramps-web-env"
+  }
+
+  lifecycle {
+    precondition {
+      condition     = local.gramps_env_bytes <= 4096
+      error_message = "gramps-env is over 4,096 bytes, the limit of a Standard SSM parameter. llm.system_prompt is the usual cause; shorten it or api.extra."
+    }
   }
 }
