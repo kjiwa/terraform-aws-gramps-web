@@ -127,9 +127,11 @@ def test_queries_cover_their_lookback():
         assert calls[query]["limit"] == 10000
 
 
-def test_only_successful_refreshes_of_a_known_user_count_as_activity():
-    assert 'uri = "/api/token/refresh/"' in activity.LAST_ACTIVE_QUERY
-    assert 'status = "200"' in activity.LAST_ACTIVE_QUERY
+def test_only_successful_refreshes_and_app_loads_of_a_known_user_count_as_activity():
+    assert (
+        'filter uri in ["/api/token/refresh/", "/api/metadata/"]'
+        ' and status = "200"' in activity.LAST_ACTIVE_QUERY
+    )
     assert 'user != "-"' in activity.LAST_ACTIVE_QUERY
 
 
@@ -141,7 +143,7 @@ def test_no_query_filters_on_the_client_a_request_names(query):
 @pytest.mark.parametrize("notifier", [True, False])
 def test_a_refused_sign_in_marked_notifier_counts_as_failed(notifier):
     client = fake_logs(sign_ins=[(TOKEN, "403", 3, "notifier")])
-    _, failed = sign_in_rows(client=client, notifier=notifier)
+    *_, failed = sign_in_rows(client=client, notifier=notifier)
     assert failed["value"] == 3
 
 
@@ -150,13 +152,13 @@ def test_an_accepted_notifier_sign_in_is_left_out_only_with_a_notifier(
     notifier, expected
 ):
     client = fake_logs(sign_ins=[(TOKEN, "200", 9), (TOKEN, "200", 2, "notifier")])
-    accepted, _ = sign_in_rows(client=client, notifier=notifier)
+    accepted, *_ = sign_in_rows(client=client, notifier=notifier)
     assert accepted["value"] == expected
 
 
 def test_a_provider_sign_in_marked_notifier_is_counted():
     client = fake_logs(sign_ins=[(GOOGLE, "302", 2, "notifier")])
-    accepted, _ = sign_in_rows(client=client, providers=("google",), notifier=True)
+    accepted, *_ = sign_in_rows(client=client, providers=("google",), notifier=True)
     assert accepted["value"] == 2
 
 
@@ -247,12 +249,21 @@ def test_unmatched_user_is_counted_without_a_row():
 
 
 def sign_in_rows(**kwargs):
+    """The card's sign-in rows: accepted first, failed last."""
     facts, _ = collect(**kwargs)
-    return facts["rows"][4:6]
+    return [r for r in facts["rows"] if "ign-ins" in r["label"]]
 
 
 def row(label, value, caption):
     return {"label": label, "value": value, "caption": caption}
+
+
+def held_row(value, split):
+    return row(
+        "Sign-ins awaiting approval in 30 days",
+        value,
+        f"Held until an owner enables the account: {split}.",
+    )
 
 
 def test_without_providers_the_rows_are_password_only():
@@ -284,6 +295,7 @@ def test_configured_providers_without_lines_show_zeros():
             0,
             "Accepted by the site: 0 by password, 0 with Google, 0 with Microsoft.",
         ),
+        held_row(0, "0 with Google, 0 with Microsoft"),
         row(
             "Failed sign-ins in 30 days",
             0,
@@ -310,24 +322,68 @@ def test_totals_cover_every_method_and_the_captions_split_them():
             14,
             "Accepted by the site: 9 by password, 3 with Google, 2 with Microsoft.",
         ),
+        held_row(1, "0 with Google, 1 with Microsoft"),
         row(
             "Failed sign-ins in 30 days",
-            4,
-            "Refused or failed: 1 by password, 0 with Google, 3 with Microsoft.",
+            3,
+            "Refused or failed: 1 by password, 0 with Google, 2 with Microsoft.",
         ),
     ]
 
 
-@pytest.mark.parametrize("status", ["200", "400", "401", "429"])
+@pytest.mark.parametrize("status", ["400", "401", "429"])
 def test_every_other_callback_status_is_a_failure(status):
     client = fake_logs(sign_ins=[(GOOGLE, status, 4)])
     rows = sign_in_rows(client=client, providers=("google",))
-    assert [r["value"] for r in rows] == [0, 4]
+    assert [r["value"] for r in rows] == [0, 0, 4]
+
+
+def test_a_callback_answered_200_awaits_approval_and_is_not_a_failure():
+    client = fake_logs(sign_ins=[(GOOGLE, "200", 2), (GOOGLE, "401", 1)])
+    accepted, held, failed = sign_in_rows(client=client, providers=("google",))
+    assert accepted["value"] == 0
+    assert held == held_row(2, "2 with Google")
+    assert failed["value"] == 1
+    assert failed["caption"] == "Refused or failed: 0 by password, 1 with Google."
+
+
+def test_the_awaiting_row_sits_between_accepted_and_failed():
+    facts, _ = collect(providers=("google",))
+    assert [r["label"] for r in facts["rows"]] == [
+        *COUNT_LABELS[:5],
+        "Sign-ins awaiting approval in 30 days",
+        *COUNT_LABELS[5:],
+    ]
+
+
+def test_without_providers_there_is_no_awaiting_row():
+    facts, _ = collect()
+    assert [r["label"] for r in facts["rows"]] == COUNT_LABELS
+
+
+def test_the_awaiting_caption_splits_over_the_providers():
+    client = fake_logs(sign_ins=[(GOOGLE, "200", 2)])
+    _, held, _ = sign_in_rows(client=client, providers=BOTH)
+    assert held == held_row(2, "2 with Google, 0 with Microsoft")
+
+
+def test_the_awaiting_caption_groups_thousands_like_the_value():
+    client = fake_logs(sign_ins=[(GOOGLE, "200", 1200), (MICROSOFT, "200", 3400)])
+    _, held, _ = sign_in_rows(client=client, providers=BOTH)
+    assert held == held_row(4600, "1,200 with Google, 3,400 with Microsoft")
+
+
+def test_a_held_line_alone_does_not_list_an_unconfigured_provider():
+    client = fake_logs(sign_ins=[(GOOGLE, "200", 2)])
+    assert [r["caption"] for r in sign_in_rows(client=client)] == [
+        "Password sign-ins the site accepted.",
+        "Password sign-ins the site refused.",
+    ]
 
 
 def test_provider_lines_are_counted_after_the_provider_is_removed():
     client = fake_logs(sign_ins=[(GOOGLE, "302", 3)])
-    accepted, failed = sign_in_rows(client=client)
+    accepted, *_, failed = sign_in_rows(client=client)
     assert accepted["value"] == 3
     assert accepted["caption"] == (
         "Accepted by the site: 0 by password, 3 with Google."
@@ -339,7 +395,7 @@ def test_unconfigured_providers_follow_the_configured_ones():
     client = fake_logs(
         sign_ins=[("/api/oidc/callback/github", "302", 1), (GOOGLE, "302", 2)]
     )
-    accepted, _ = sign_in_rows(client=client, providers=("microsoft",))
+    accepted, *_ = sign_in_rows(client=client, providers=("microsoft",))
     assert accepted["value"] == 3
     assert accepted["caption"] == (
         "Accepted by the site: 0 by password, 0 with Microsoft,"
@@ -363,14 +419,14 @@ def test_a_probed_callback_leaves_the_password_rows_alone():
 
 def test_a_removed_provider_keeps_its_failures_beside_its_sign_ins():
     client = fake_logs(sign_ins=[(GOOGLE, "302", 3), (GOOGLE, "401", 2)])
-    _, failed = sign_in_rows(client=client)
+    *_, failed = sign_in_rows(client=client)
     assert failed["value"] == 2
     assert failed["caption"] == "Refused or failed: 0 by password, 2 with Google."
 
 
 def test_caption_counts_group_thousands_like_the_values():
     client = fake_logs(sign_ins=[(TOKEN, "200", 48213), (GOOGLE, "302", 1000)])
-    accepted, _ = sign_in_rows(client=client, providers=("google",))
+    accepted, *_ = sign_in_rows(client=client, providers=("google",))
     assert accepted["caption"] == (
         "Accepted by the site: 48,213 by password, 1,000 with Google."
     )
@@ -392,6 +448,7 @@ def test_with_the_notifier_only_the_accepted_split_caption_says_it():
     assert [r["caption"] for r in sign_in_rows(providers=BOTH, notifier=True)] == [
         "Accepted by the site: 0 by password, 0 with Google, 0 with Microsoft."
         + UNCOUNTED,
+        "Held until an owner enables the account: 0 with Google, 0 with Microsoft.",
         "Refused or failed: 0 by password, 0 with Google, 0 with Microsoft.",
     ]
 
