@@ -460,3 +460,91 @@ run "oidc_both_providers_render_two_secrets" {
     error_message = "Each provider has its own client secret parameter."
   }
 }
+
+# Docker Compose reads gramps-env as an env_file: inside double quotes it reads
+# backslash escapes and expands $name, and leaves everything else as written.
+run "gramps_env_escapes_only_what_compose_reads" {
+  command = plan
+  module {
+    source = "./modules/compute"
+  }
+  variables {
+    api = {
+      tree              = "main"
+      registration      = "open"
+      disable_telemetry = false
+      extra = {
+        STRESS  = "< > & $ $HOME $${HOME} \" \\ ' → \\n \\$"
+        CONTROL = "line one\nline two\r\tend"
+      }
+    }
+    llm = {
+      enabled            = true
+      model_id           = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+      region             = "us-east-1"
+      max_requests       = 15
+      max_tokens         = 200000
+      max_context_length = 50000
+      system_prompt      = "Use <= 5 & >= 1 for $name, \"quoted\", C:\\tmp, it's →"
+    }
+  }
+
+  assert {
+    condition     = contains(split("\n", aws_ssm_parameter.gramps_env.value), "GRAMPSWEB_STRESS=\"< > & \\$ \\$HOME \\$${HOME} \\\" \\\\ ' → \\\\n \\\\\\$\"")
+    error_message = "A string must be double-quoted with only backslash, double quote and dollar escaped."
+  }
+  assert {
+    condition     = contains(split("\n", aws_ssm_parameter.gramps_env.value), "GRAMPSWEB_CONTROL=\"line one\\nline two\\r\\tend\"")
+    error_message = "Newline, carriage return and tab must be written as escapes, on one line."
+  }
+  assert {
+    condition     = contains(split("\n", aws_ssm_parameter.gramps_env.value), "GRAMPSWEB_LLM_SYSTEM_PROMPT=\"Use <= 5 & >= 1 for \\$name, \\\"quoted\\\", C:\\\\tmp, it's →\"")
+    error_message = "llm.system_prompt must reach the parameter with only Compose's escapes added."
+  }
+  assert {
+    condition = (
+      contains(split("\n", aws_ssm_parameter.gramps_env.value), "GRAMPSWEB_EMAIL_PORT=587") &&
+      contains(split("\n", aws_ssm_parameter.gramps_env.value), "GRAMPSWEB_DISABLE_TELEMETRY=false")
+    )
+    error_message = "Numbers and booleans are written unquoted."
+  }
+}
+
+run "oversized_gramps_env_fails_at_plan" {
+  command = plan
+  module {
+    source = "./modules/compute"
+  }
+  variables {
+    llm = {
+      enabled            = true
+      model_id           = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+      region             = "us-east-1"
+      max_requests       = 15
+      max_tokens         = 200000
+      max_context_length = 50000
+      system_prompt      = join("", [for i in range(410) : "abcdefghij"])
+    }
+  }
+  expect_failures = [aws_ssm_parameter.gramps_env]
+}
+
+# 1,400 characters, 4,200 bytes in UTF-8.
+run "gramps_env_limit_counts_bytes" {
+  command = plan
+  module {
+    source = "./modules/compute"
+  }
+  variables {
+    llm = {
+      enabled            = true
+      model_id           = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+      region             = "us-east-1"
+      max_requests       = 15
+      max_tokens         = 200000
+      max_context_length = 50000
+      system_prompt      = join("", [for i in range(140) : "→→→→→→→→→→"])
+    }
+  }
+  expect_failures = [aws_ssm_parameter.gramps_env]
+}
