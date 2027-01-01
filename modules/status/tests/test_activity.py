@@ -260,9 +260,9 @@ def row(label, value, caption):
 
 def held_row(value, split):
     return row(
-        "Sign-ins awaiting approval in 30 days",
+        "Sign-ins held for approval in 30 days",
         value,
-        f"Held until an owner enables the account: {split}.",
+        f"Attempts on an account an owner had not yet enabled: {split}.",
     )
 
 
@@ -338,7 +338,7 @@ def test_every_other_callback_status_is_a_failure(status):
     assert [r["value"] for r in rows] == [0, 0, 4]
 
 
-def test_a_callback_answered_200_awaits_approval_and_is_not_a_failure():
+def test_a_callback_answered_200_is_held_for_approval_and_is_not_a_failure():
     client = fake_logs(sign_ins=[(GOOGLE, "200", 2), (GOOGLE, "401", 1)])
     accepted, held, failed = sign_in_rows(client=client, providers=("google",))
     assert accepted["value"] == 0
@@ -347,27 +347,27 @@ def test_a_callback_answered_200_awaits_approval_and_is_not_a_failure():
     assert failed["caption"] == "Refused or failed: 0 by password, 1 with Google."
 
 
-def test_the_awaiting_row_sits_between_accepted_and_failed():
+def test_the_held_row_sits_between_accepted_and_failed():
     facts, _ = collect(providers=("google",))
     assert [r["label"] for r in facts["rows"]] == [
         *COUNT_LABELS[:5],
-        "Sign-ins awaiting approval in 30 days",
+        "Sign-ins held for approval in 30 days",
         *COUNT_LABELS[5:],
     ]
 
 
-def test_without_providers_there_is_no_awaiting_row():
+def test_without_providers_there_is_no_held_row():
     facts, _ = collect()
     assert [r["label"] for r in facts["rows"]] == COUNT_LABELS
 
 
-def test_the_awaiting_caption_splits_over_the_providers():
+def test_the_held_caption_splits_over_the_providers():
     client = fake_logs(sign_ins=[(GOOGLE, "200", 2)])
     _, held, _ = sign_in_rows(client=client, providers=BOTH)
     assert held == held_row(2, "2 with Google, 0 with Microsoft")
 
 
-def test_the_awaiting_caption_groups_thousands_like_the_value():
+def test_the_held_caption_groups_thousands_like_the_value():
     client = fake_logs(sign_ins=[(GOOGLE, "200", 1200), (MICROSOFT, "200", 3400)])
     _, held, _ = sign_in_rows(client=client, providers=BOTH)
     assert held == held_row(4600, "1,200 with Google, 3,400 with Microsoft")
@@ -448,7 +448,7 @@ def test_with_the_notifier_only_the_accepted_split_caption_says_it():
     assert [r["caption"] for r in sign_in_rows(providers=BOTH, notifier=True)] == [
         "Accepted by the site: 0 by password, 0 with Google, 0 with Microsoft."
         + UNCOUNTED,
-        "Held until an owner enables the account: 0 with Google, 0 with Microsoft.",
+        "Attempts on an account an owner had not yet enabled: 0 with Google, 0 with Microsoft.",
         "Refused or failed: 0 by password, 0 with Google, 0 with Microsoft.",
     ]
 

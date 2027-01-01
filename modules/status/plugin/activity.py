@@ -43,9 +43,9 @@ SIGN_IN_ROWS = (
     ),
     (
         HELD,
-        "Sign-ins awaiting approval",
+        "Sign-ins held for approval",
         None,
-        "Held until an owner enables the account",
+        "Attempts on an account an owner had not yet enabled",
     ),
     (
         FAILED,
