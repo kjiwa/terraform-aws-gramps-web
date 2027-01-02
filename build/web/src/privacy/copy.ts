@@ -15,6 +15,7 @@ export interface PolicyFacts {
   providers: readonly Provider[];
   userActivity: boolean;
   plugins: boolean;
+  assistant: boolean;
 }
 
 export interface Section {
@@ -82,11 +83,15 @@ function used(userActivity: boolean): Section {
   };
 }
 
-function shared(plugins: boolean): Section {
+function shared(plugins: boolean, assistant: boolean): Section {
   const blocks = [
     "Your information is not sold, and the people who run the site give it to no one. The site runs on Amazon Web Services, which stores the data and delivers the site's email on the site's behalf.",
     "Maps and place search come from services outside the site. They see your browser's internet address and the area or place name you look up, but not your name or your account.",
   ];
+  if (assistant)
+    blocks.push(
+      "The site has an AI assistant. When someone asks it something, their question, any picture they attach, the conversation so far, which person in the tree they are and the family tree records it looks up to answer are sent to an AI model on Amazon Web Services, which may process them in another country. Another relative's question can bring up records about you. Amazon says it does not share this with the company that made the model, and may keep it for a time, and review it, to check for abuse.",
+    );
   if (plugins)
     blocks.push(
       "An owner of the site can add plugins: small programs, written by others, that add features. A plugin runs in your browser only if you agree to it. It comes from a server outside the site, which sees your browser's internet address. Opening the plugin settings contacts that server too. Once running, it can read and change whatever you can in the tree, and the site cannot stop it sending that elsewhere, so agree only to a plugin you trust. A plugin an owner runs can also see your name and email address.",
@@ -94,12 +99,19 @@ function shared(plugins: boolean): Section {
   return { heading: 'Who it is shared with', blocks };
 }
 
-const BROWSER: Section = {
-  heading: 'In your browser',
-  blocks: [
-    "While you are signed in, the site keeps your sign-in and your display settings in your browser's storage. It sets no advertising or tracking cookies.",
-  ],
-};
+function browser(assistant: boolean): Section {
+  return {
+    heading: 'In your browser',
+    blocks: [
+      sentences(
+        "While you are signed in, the site keeps your sign-in and your display settings in your browser's storage.",
+        assistant &&
+          'Your conversations with the assistant stay there too, even after you sign out, and the next person to use that browser can read them.',
+        'It sets no advertising or tracking cookies.',
+      ),
+    ],
+  };
+}
 
 function removal(names: string, facts: PolicyFacts): Section {
   const stored = names ? `the name, email address and ${names} link` : 'the name and email address';
@@ -127,8 +139,8 @@ export function policy(facts: PolicyFacts): Policy {
       received(names),
       kept(names, facts.userActivity),
       used(facts.userActivity),
-      shared(facts.plugins),
-      BROWSER,
+      shared(facts.plugins, facts.assistant),
+      browser(facts.assistant),
       removal(names, facts),
       {
         heading: 'Contact',

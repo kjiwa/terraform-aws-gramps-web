@@ -205,6 +205,7 @@ module "web_build" {
   oidc_providers     = local.oidc_providers
   user_activity      = var.status.user_activity
   plugins_enabled    = var.frontend.plugins_enabled
+  assistant          = var.llm.enabled
   share_page         = local.share_page
   errors_bucket_name = module.edge.errors_bucket_name
   errors_bucket_arn  = module.edge.errors_bucket_arn

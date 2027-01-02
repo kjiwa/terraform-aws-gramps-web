@@ -13,6 +13,7 @@ const FACTS: PrivacyFacts = {
   providers: ['google', 'microsoft'],
   userActivity: true,
   plugins: true,
+  assistant: true,
 };
 
 function render(overrides: Partial<PrivacyFacts> = {}): Document {
@@ -79,6 +80,21 @@ describe('renderPrivacyPage', () => {
 
   it('says nothing of plugins when they are off', () => {
     expect(text(render({ plugins: false }))).not.toContain('plugin');
+  });
+
+  it('says what the assistant sends and keeps when it is on', () => {
+    const body = text(render());
+    expect(body).toContain('sent to an AI model on Amazon Web Services');
+    expect(body).toContain("Another relative's question can bring up records about you.");
+    expect(body).toContain('Your conversations with the assistant stay there too');
+    expect(body).toContain('any picture they attach');
+    expect(body).toContain('which person in the tree they are');
+    expect(body).toContain('keep it for a time, and review it, to check for abuse');
+    expect(body).toContain('the next person to use that browser can read them');
+  });
+
+  it('says nothing of the assistant when it is off', () => {
+    expect(text(render({ assistant: false }))).not.toMatch(/assistant|AI model/);
   });
 
   it('dates the page and names the site', () => {
