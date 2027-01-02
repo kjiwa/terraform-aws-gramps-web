@@ -6,7 +6,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
-- `frontend.plugins_enabled` (true by default) turns Gramps Web's frontend plugins off when false, by setting `pluginsEnabled: false` in the frontend config. Plugins are on in Gramps Web 26.12.2 and later: a tree owner installs one, and each user agrees before it runs in their browser with their own access to the tree.
+- `frontend.plugins_enabled` (true by default) turns Gramps Web's frontend plugins off when false, by setting `pluginsEnabled: false` in the frontend config. Plugins are on in Gramps Web 26.12.2 and later: a tree owner installs one, and each user agrees before it runs in their browser with their own access to the tree. With an older `gramps.version`, or a `web_repo` fork without plugins, set it to false so the privacy page does not describe them.
 
 ### Fixed
 

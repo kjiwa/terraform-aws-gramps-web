@@ -73,6 +73,8 @@ describe('renderPrivacyPage', () => {
     const body = text(render());
     expect(body).toContain('A plugin runs in your browser only if you agree to it.');
     expect(body).toContain('read and change whatever you can in the tree');
+    expect(body).toContain('an owner runs can also see your name and email address');
+    expect(body).toContain('Opening the plugin settings contacts that server too.');
   });
 
   it('says nothing of plugins when they are off', () => {

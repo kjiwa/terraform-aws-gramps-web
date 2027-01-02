@@ -89,7 +89,7 @@ function shared(plugins: boolean): Section {
   ];
   if (plugins)
     blocks.push(
-      "An owner of the site can add plugins: small programs, written by others, that add features. A plugin runs in your browser only if you agree to it. It comes from a server outside the site, which sees your browser's internet address. Once running, it can read and change whatever you can in the tree, and the site cannot stop it sending that elsewhere, so agree only to a plugin you trust.",
+      "An owner of the site can add plugins: small programs, written by others, that add features. A plugin runs in your browser only if you agree to it. It comes from a server outside the site, which sees your browser's internet address. Opening the plugin settings contacts that server too. Once running, it can read and change whatever you can in the tree, and the site cannot stop it sending that elsewhere, so agree only to a plugin you trust. A plugin an owner runs can also see your name and email address.",
     );
   return { heading: 'Who it is shared with', blocks };
 }

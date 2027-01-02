@@ -446,7 +446,7 @@ variable "notifications" {
 }
 
 variable "frontend" {
-  description = "Gramps Web browser config, window.grampsjsConfig (object). Empty strings keep the upstream default and omit the key. The map style fields are MapLibre style URLs for the light map, dark map and OpenHistoricalMap overlay. plugins_enabled lets a tree owner install plugins, which each user then agrees to run in their browser with their own access (Gramps Web 26.12.2 and later); false turns them off. A change takes effect at the next scripts/deploy.sh gramps, and on the privacy page at the next web."
+  description = "Gramps Web browser config, window.grampsjsConfig (object). Empty strings keep the upstream default and omit the key. The map style fields are MapLibre style URLs for the light map, dark map and OpenHistoricalMap overlay. plugins_enabled lets a tree owner install plugins, which each user then agrees to run in their browser with their own access (Gramps Web 26.12.2 and later); false turns them off and drops them from the privacy page, so set it too for an older gramps.version or a fork without plugins. A change takes effect at the next scripts/deploy.sh gramps, and on the privacy page at the next web."
   type = object({
     hide_dna_link        = optional(bool, false)
     login_redirect       = optional(string, "")
