@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.23.2] - 2027-01-02
+
+### Changed
+
+- `gramps.version` defaults to 26.12.2, which ships Gramps Web API 3.27.4. The upgrade from 26.12.0 changes no database schema. Gramps Web 26.12.2 turns frontend plugins on: a tree owner sees a Plugins tab and can install one, and each user agrees before it runs in their browser. Upstream turns them off with `pluginsEnabled: false` in the frontend config, which the `frontend` input has no field for.
+
+### Upgrade
+
+- Move the module ref to `v1.23.2`; `source_branch` stays `release-1.23`, which moves with the tag. `terraform init`, then apply, then `scripts/deploy.sh --root <root> gramps`. A root that sets `gramps.version` sees no change from the new default. One that follows the default gets the new version in the build projects, the AMI build's trigger and, with the status page on, the status function, and runs it after the deploy. The apply changes no launch template or Auto Scaling group, so it starts no instance refresh. A rollback needs no restore. A root coming from before 1.12.0 still crosses that release's database migration.
+
 ## [1.23.1] - 2026-12-31
 
 ### Fixed
