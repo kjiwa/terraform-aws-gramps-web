@@ -29,6 +29,7 @@ export default function globalSetup(): void {
     PRIVACY_CONTACT_EMAIL: 'privacy@example.org',
     OIDC_PROVIDERS: 'google,microsoft',
     USER_ACTIVITY: 'true',
+    PLUGINS_ENABLED: 'true',
   });
   build('vite.config.share.ts', 'dist/e2e-share', {
     SITE_TITLE: 'The Extended Example Family Genealogy and Local History Archive',

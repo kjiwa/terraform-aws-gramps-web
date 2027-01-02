@@ -14,6 +14,7 @@ export interface PolicyFacts {
   contact: string;
   providers: readonly Provider[];
   userActivity: boolean;
+  plugins: boolean;
 }
 
 export interface Section {
@@ -81,12 +82,17 @@ function used(userActivity: boolean): Section {
   };
 }
 
-const SHARED: Section = {
-  heading: 'Who it is shared with',
-  blocks: [
-    "No one. Your information is not sold or given to anyone outside the site. The site runs on Amazon Web Services, which stores the data and delivers the site's email on the site's behalf.",
-  ],
-};
+function shared(plugins: boolean): Section {
+  const blocks = [
+    "Your information is not sold, and the people who run the site give it to no one. The site runs on Amazon Web Services, which stores the data and delivers the site's email on the site's behalf.",
+    "Maps and place search come from services outside the site. They see your browser's internet address and the area or place name you look up, but not your name or your account.",
+  ];
+  if (plugins)
+    blocks.push(
+      "An owner of the site can add plugins: small programs, written by others, that add features. A plugin runs in your browser only if you agree to it. It comes from a server outside the site, which sees your browser's internet address. Opening the plugin settings contacts that server too. Once running, it can read and change whatever you can in the tree, and the site cannot stop it sending that elsewhere, so agree only to a plugin you trust. A plugin an owner runs can also see your name and email address.",
+    );
+  return { heading: 'Who it is shared with', blocks };
+}
 
 const BROWSER: Section = {
   heading: 'In your browser',
@@ -121,7 +127,7 @@ export function policy(facts: PolicyFacts): Policy {
       received(names),
       kept(names, facts.userActivity),
       used(facts.userActivity),
-      SHARED,
+      shared(facts.plugins),
       BROWSER,
       removal(names, facts),
       {

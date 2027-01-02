@@ -25,6 +25,8 @@ const html = renderPrivacyPage(shell, {
   contact,
   providers: parseProviders(process.env.OIDC_PROVIDERS ?? ''),
   userActivity: process.env.USER_ACTIVITY === 'true',
+  // Unset says on, as the frontend does without the key.
+  plugins: process.env.PLUGINS_ENABLED !== 'false',
   updated: new Date().toISOString().slice(0, 10),
 });
 

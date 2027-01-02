@@ -39,6 +39,11 @@ variable "user_activity" {
   type        = bool
 }
 
+variable "plugins_enabled" {
+  description = "Whether the frontend lets owners install plugins; the privacy page says so, from PLUGINS_ENABLED."
+  type        = bool
+}
+
 variable "share_page" {
   description = "Whether to build and publish the weekly post's share page, from SHARE_PAGE."
   type        = bool

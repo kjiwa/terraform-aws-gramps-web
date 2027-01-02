@@ -51,6 +51,7 @@ variables {
     map_base_style_light = ""
     map_base_style_dark  = ""
     map_ohm_style        = ""
+    plugins_enabled      = true
   }
   llm = {
     enabled            = false
@@ -458,6 +459,40 @@ run "oidc_both_providers_render_two_secrets" {
       aws_ssm_parameter.oidc_client_secret["microsoft"].name == "/gramps-web/prod/oidc-microsoft-client-secret"
     )
     error_message = "Each provider has its own client secret parameter."
+  }
+}
+
+run "frontend_config_leaves_plugins_to_upstream" {
+  command = plan
+  module {
+    source = "./modules/compute"
+  }
+
+  assert {
+    condition     = aws_ssm_parameter.frontend_config.value == "window.grampsjsConfig = {}"
+    error_message = "With every frontend field at its default, config.js must set no key."
+  }
+}
+
+run "frontend_config_turns_plugins_off" {
+  command = plan
+  module {
+    source = "./modules/compute"
+  }
+  variables {
+    frontend = {
+      hide_dna_link        = false
+      login_redirect       = ""
+      map_base_style_light = ""
+      map_base_style_dark  = ""
+      map_ohm_style        = ""
+      plugins_enabled      = false
+    }
+  }
+
+  assert {
+    condition     = aws_ssm_parameter.frontend_config.value == "window.grampsjsConfig = {\"pluginsEnabled\":false}"
+    error_message = "plugins_enabled = false must set pluginsEnabled to false."
   }
 }
 
