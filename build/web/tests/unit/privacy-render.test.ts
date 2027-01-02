@@ -87,6 +87,10 @@ describe('renderPrivacyPage', () => {
     expect(body).toContain('sent to an AI model on Amazon Web Services');
     expect(body).toContain("Another relative's question can bring up records about you.");
     expect(body).toContain('Your conversations with the assistant stay there too');
+    expect(body).toContain('any picture they attach');
+    expect(body).toContain('which person in the tree they are');
+    expect(body).toContain('keep it for a time, and review it, to check for abuse');
+    expect(body).toContain('the next person to use that browser can read them');
   });
 
   it('says nothing of the assistant when it is off', () => {

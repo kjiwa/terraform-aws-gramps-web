@@ -90,7 +90,7 @@ function shared(plugins: boolean, assistant: boolean): Section {
   ];
   if (assistant)
     blocks.push(
-      "The site has an AI assistant. When someone asks it something, their question, the conversation so far and the family tree records it looks up to answer are sent to an AI model on Amazon Web Services, which may process them in another country. Another relative's question can bring up records about you. Amazon says it does not share this with the company that made the model, and may keep it for a time to check for abuse.",
+      "The site has an AI assistant. When someone asks it something, their question, any picture they attach, the conversation so far, which person in the tree they are and the family tree records it looks up to answer are sent to an AI model on Amazon Web Services, which may process them in another country. Another relative's question can bring up records about you. Amazon says it does not share this with the company that made the model, and may keep it for a time, and review it, to check for abuse.",
     );
   if (plugins)
     blocks.push(
@@ -106,7 +106,7 @@ function browser(assistant: boolean): Section {
       sentences(
         "While you are signed in, the site keeps your sign-in and your display settings in your browser's storage.",
         assistant &&
-          'Your conversations with the assistant stay there too, even after you sign out.',
+          'Your conversations with the assistant stay there too, even after you sign out, and the next person to use that browser can read them.',
         'It sets no advertising or tracking cookies.',
       ),
     ],
