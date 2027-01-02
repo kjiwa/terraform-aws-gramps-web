@@ -196,6 +196,7 @@ variable "frontend" {
     map_base_style_light = string
     map_base_style_dark  = string
     map_ohm_style        = string
+    plugins_enabled      = bool
   })
 }
 

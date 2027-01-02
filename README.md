@@ -208,7 +208,7 @@ A deploy fails while an enabled provider's parameter holds the placeholder, so a
 privacy_contact_email = "privacy@example.org"
 ```
 
-Apply, then `scripts/deploy.sh --root <root> web`. The page states what a sign-in shares with the site, what the site keeps, that nothing is passed on, and how to ask for removal at that address. It names the providers set in `oidc` and mentions the activity log when `status.user_activity` is on, so run `web` again after changing either. The text is in `build/web/src/privacy/copy.ts`.
+Apply, then `scripts/deploy.sh --root <root> web`. The page states what a sign-in shares with the site, what the site keeps, who it is shared with, and how to ask for removal at that address. It names the providers set in `oidc`, mentions the activity log when `status.user_activity` is on and describes plugins unless `frontend.plugins_enabled` is false, so run `web` again after changing any of these. The text is in `build/web/src/privacy/copy.ts`.
 
 **Contact address.** An address at `primary_domain` needs no mailbox: SES receives its mail and a function forwards it to `alert_email`. The forward's sender reads as the writer's name and the address a reply will reach. Press Reply in the `alert_email` mailbox and leave the recipient as it is: the function sends the reply on to that address as the privacy address, under the site title and without `alert_email` in its headers. A signature or quoted text goes out as written, so remove what should not be seen. The description of `privacy_contact_forward` in `variables.tf` gives the limits; the variable also turns all of this off for a domain that has a mail service.
 
@@ -300,9 +300,9 @@ CodePipeline and CodeBuild pull `build/` and `scripts/` from `repo_url` on `sour
 
 ```hcl
 module "gramps_web" {
-  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.23.2"
+  source        = "git::https://github.com/kjiwa/terraform-aws-gramps-web.git?ref=v1.24.0"
   repo_url      = "https://github.com/<you>/terraform-aws-gramps-web"
-  source_branch = "release-1.23"
+  source_branch = "release-1.24"
   # ...
 }
 ```
@@ -340,7 +340,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
    terraform init
    terraform apply -target=module.gramps_web.aws_codeconnections_connection.github \
      -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.23
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.24
    ```
 
 4. Approve it: in the console, open Developer Tools, Settings, Connections, update the pending `gramps-web` connection, and install the GitHub app on your fork.
@@ -349,7 +349,7 @@ The builds run that branch's code with deploy permissions, so point `repo_url` a
 
    ```sh
    terraform apply -var primary_domain=example.org -var alert_email=you@example.org \
-     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.23
+     -var repo_url=https://github.com/<you>/terraform-aws-gramps-web -var source_branch=release-1.24
    ```
 
    The first apply in a new account can fail while the Auto Scaling group launches its first instance ("Authentication Failure"); re-running the apply succeeded in testing. The status page at `/_status` is off by default: set `status = { enabled = true }` on the module (`min_role` picks who may view it) after raising the account's Lambda concurrency quota (see the `status` input).
@@ -447,7 +447,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed 
 | dmarc\_rua | mailto: URI for DMARC aggregate reports (string), or empty to omit the rua tag. | `string` | `""` | no |
 | domains | Apex domains served (list of strings), or null to serve only primary\_domain. Each needs an existing public Route 53 hosted zone, such as keel's dns module creates. | `list(string)` | `null` | no |
 | env | Environment name (string) that namespaces SSM parameter paths and the CodeDeploy deployment group. Fixed resource names mean one deployment per AWS account. | `string` | `"prod"` | no |
-| frontend | Gramps Web browser config, window.grampsjsConfig (object). Empty strings keep the upstream default and omit the key. The map style fields are MapLibre style URLs for the light map, dark map and OpenHistoricalMap overlay. | ```object({ hide_dna_link = optional(bool, false) login_redirect = optional(string, "") map_base_style_light = optional(string, "") map_base_style_dark = optional(string, "") map_ohm_style = optional(string, "") })``` | `{}` | no |
+| frontend | Gramps Web browser config, window.grampsjsConfig (object). Empty strings keep the upstream default and omit the key. The map style fields are MapLibre style URLs for the light map, dark map and OpenHistoricalMap overlay. plugins\_enabled lets a tree owner install plugins, which each user then agrees to run in their browser with their own access (Gramps Web 26.12.2 and later); false turns them off. A change takes effect at the next scripts/deploy.sh gramps, and on the privacy page at the next web. | ```object({ hide_dna_link = optional(bool, false) login_redirect = optional(string, "") map_base_style_light = optional(string, "") map_base_style_dark = optional(string, "") map_ohm_style = optional(string, "") plugins_enabled = optional(bool, true) })``` | `{}` | no |
 | gramps | Gramps Web build (object). version is the upstream grampsweb image tag; base\_image its repository without a tag; addons are addons-source directory names baked in; web\_repo and web\_ref optionally replace the frontend with a fork build (web\_ref pins a commit); addons\_source\_repo is the addons Git URL. | ```object({ version = optional(string, "26.12.2") base_image = optional(string, "ghcr.io/gramps-project/grampsweb") addons = optional(list(string), []) addons_source_repo = optional(string, "https://github.com/gramps-project/addons-source.git") web_repo = optional(string, "") web_ref = optional(string, "") })``` | `{}` | no |
 | instance\_requirements | Override of the ASG instance spec (object), or null to derive the spec (2 vCPU, 4 GiB memory floor). See modules/compute/variables.tf for the shape. | ```object({ vcpu_min = number vcpu_max = optional(number, 2) memory_mib_min = number allowed_types_arm64 = optional(list(string), []) allowed_types_x86_64 = optional(list(string), []) })``` | `null` | no |
 | llm | AI chat assistant on Bedrock (object); off unless enabled, and billed per token when on. model\_id is the Bedrock model or inference-profile ID without the bedrock: prefix; region is the invocation region (empty for the module's region). max\_requests, max\_tokens and max\_context\_length bound each chat run; system\_prompt replaces the built-in agent prompt; it shares one 4,096-byte SSM parameter with the other Gramps Web settings. hourly\_token\_alarm is the token count per hour that alarms to alert\_email, 0 to disable. | ```object({ enabled = optional(bool, false) model_id = optional(string, "us.anthropic.claude-haiku-4-5-20251001-v1:0") region = optional(string, "") max_requests = optional(number, 15) max_tokens = optional(number, 200000) max_context_length = optional(number, 50000) system_prompt = optional(string, "") hourly_token_alarm = optional(number, 3000000) })``` | `{}` | no |

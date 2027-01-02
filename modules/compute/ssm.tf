@@ -97,6 +97,7 @@ locals {
     var.frontend.map_base_style_light == "" ? {} : { mapBaseStyleLight = var.frontend.map_base_style_light },
     var.frontend.map_base_style_dark == "" ? {} : { mapBaseStyleDark = var.frontend.map_base_style_dark },
     var.frontend.map_ohm_style == "" ? {} : { mapOhmStyle = var.frontend.map_ohm_style },
+    var.frontend.plugins_enabled ? {} : { pluginsEnabled = false },
   )
 }
 

@@ -12,6 +12,7 @@ const FACTS: PrivacyFacts = {
   contact: 'privacy@example.org',
   providers: ['google', 'microsoft'],
   userActivity: true,
+  plugins: true,
 };
 
 function render(overrides: Partial<PrivacyFacts> = {}): Document {
@@ -59,6 +60,23 @@ describe('renderPrivacyPage', () => {
     const body = text(render({ userActivity: false }));
     expect(body).not.toMatch(/last used|Sign-in records|365/);
     expect(body).toContain('The people who run the site can see your name and your email address.');
+  });
+
+  it.each([true, false])('says what maps and place search see with plugins %s', (plugins) => {
+    const body = text(render({ plugins }));
+    expect(body).toContain('Maps and place search come from services outside the site.');
+    expect(body).not.toContain('No one.');
+    expect(body).not.toContain('given to anyone outside the site');
+  });
+
+  it('says what a plugin can do when plugins are on', () => {
+    const body = text(render());
+    expect(body).toContain('A plugin runs in your browser only if you agree to it.');
+    expect(body).toContain('read and change whatever you can in the tree');
+  });
+
+  it('says nothing of plugins when they are off', () => {
+    expect(text(render({ plugins: false }))).not.toContain('plugin');
   });
 
   it('dates the page and names the site', () => {

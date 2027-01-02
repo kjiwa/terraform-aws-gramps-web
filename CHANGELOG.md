@@ -2,6 +2,20 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.24.0] - 2027-01-02
+
+### Added
+
+- `frontend.plugins_enabled` (true by default) turns Gramps Web's frontend plugins off when false, by setting `pluginsEnabled: false` in the frontend config. Plugins are on in Gramps Web 26.12.2 and later: a tree owner installs one, and each user agrees before it runs in their browser with their own access to the tree.
+
+### Fixed
+
+- The privacy page said the site's information was given to no one. It now says that maps and place search come from services outside the site, which see the browser's internet address and the area or place name looked up, and, unless `plugins_enabled` is false, what a plugin can do.
+
+### Upgrade
+
+- Move the module ref to `v1.24.0` and `source_branch` to `release-1.24`. `terraform init`, apply, then `scripts/deploy.sh --root <root> web` for the new privacy page. Setting `plugins_enabled = false` also needs `scripts/deploy.sh --root <root> gramps`. The plan updates the pipeline's source branch and the build projects. It changes no launch template or Auto Scaling group, so it starts no instance refresh.
+
 ## [1.23.2] - 2027-01-02
 
 ### Changed

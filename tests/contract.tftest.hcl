@@ -105,6 +105,10 @@ run "defaults_plan_with_only_the_required_inputs" {
     error_message = "gramps.version must default to the tested release."
   }
   assert {
+    condition     = var.frontend.plugins_enabled
+    error_message = "frontend.plugins_enabled must default to upstream's on."
+  }
+  assert {
     condition     = local.llm_region == "us-east-1" && local.backup_region == "us-east-1"
     error_message = "Without the assistant or off-site backups, every region is the module's own."
   }
@@ -675,6 +679,21 @@ run "frontend_styles_must_be_urls" {
     frontend = { map_ohm_style = "ftp://x" }
   }
   expect_failures = [var.frontend]
+}
+
+run "frontend_plugins_can_be_turned_off" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    frontend = { plugins_enabled = false }
+  }
+  assert {
+    condition     = !var.frontend.plugins_enabled
+    error_message = "frontend.plugins_enabled = false must be accepted."
+  }
 }
 
 run "api_tree_needs_an_id" {

@@ -13,7 +13,7 @@
 #   PRIVACY_CONTACT_EMAIL
 #                       address on the privacy page; unset or empty skips the
 #                        page
-#   PRIMARY_DOMAIN, OIDC_PROVIDERS, USER_ACTIVITY
+#   PRIMARY_DOMAIN, OIDC_PROVIDERS, USER_ACTIVITY, PLUGINS_ENABLED
 #                       what the privacy page states (see vite.config.privacy.ts);
 #                        optional
 #   SHARE_PAGE          non-empty publishes the weekly post's share page;
