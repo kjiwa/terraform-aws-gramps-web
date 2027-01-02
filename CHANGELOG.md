@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [1.25.0] - 2027-01-02
+
+### Fixed
+
+- With `llm.enabled`, the privacy page did not mention the AI assistant. It now says what a question sends to the model, that the records looked up can be about other relatives, what Amazon does with them and that conversations stay in the browser after sign-out.
+
+### Upgrade
+
+- Move the module ref to `v1.25.0` and `source_branch` to `release-1.25`. `terraform init`, apply, then `scripts/deploy.sh --root <root> web` for the new privacy page. The plan updates the pipeline's source branch and the build projects. It changes no launch template or Auto Scaling group, so it starts no instance refresh.
+
 ## [1.24.0] - 2027-01-02
 
 ### Added

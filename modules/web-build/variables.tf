@@ -44,6 +44,11 @@ variable "plugins_enabled" {
   type        = bool
 }
 
+variable "assistant" {
+  description = "Whether the AI assistant is on; the privacy page says what it sends, from ASSISTANT."
+  type        = bool
+}
+
 variable "share_page" {
   description = "Whether to build and publish the weekly post's share page, from SHARE_PAGE."
   type        = bool

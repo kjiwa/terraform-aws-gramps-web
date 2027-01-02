@@ -18,6 +18,7 @@ variables {
   oidc_providers     = []
   user_activity      = false
   plugins_enabled    = true
+  assistant          = false
   share_page         = false
   errors_bucket_name = "example-org-error-pages"
   errors_bucket_arn  = "arn:aws:s3:::example-org-error-pages"
@@ -51,20 +52,22 @@ run "privacy_page_facts_reach_the_build" {
     oidc_providers  = ["google", "microsoft"]
     user_activity   = true
     plugins_enabled = false
+    assistant       = true
   }
 
   assert {
     condition = {
       for v in aws_codebuild_project.web.environment[0].environment_variable :
-      v.name => v.value if contains(["PRIMARY_DOMAIN", "PRIVACY_CONTACT_EMAIL", "OIDC_PROVIDERS", "USER_ACTIVITY", "PLUGINS_ENABLED"], v.name)
+      v.name => v.value if contains(["PRIMARY_DOMAIN", "PRIVACY_CONTACT_EMAIL", "OIDC_PROVIDERS", "USER_ACTIVITY", "PLUGINS_ENABLED", "ASSISTANT"], v.name)
       } == {
       PRIMARY_DOMAIN        = "example.org"
       PRIVACY_CONTACT_EMAIL = "privacy@example.org"
       OIDC_PROVIDERS        = "google,microsoft"
       USER_ACTIVITY         = "true"
       PLUGINS_ENABLED       = "false"
+      ASSISTANT             = "true"
     }
-    error_message = "The build must receive the domain, the contact address, the providers that are on and the activity and plugin switches."
+    error_message = "The build must receive the domain, the contact address, the providers that are on and the activity, plugin and assistant switches."
   }
 }
 

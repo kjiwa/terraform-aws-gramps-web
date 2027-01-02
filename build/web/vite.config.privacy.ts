@@ -27,6 +27,7 @@ const html = renderPrivacyPage(shell, {
   userActivity: process.env.USER_ACTIVITY === 'true',
   // Unset says on, as the frontend does without the key.
   plugins: process.env.PLUGINS_ENABLED !== 'false',
+  assistant: process.env.ASSISTANT === 'true',
   updated: new Date().toISOString().slice(0, 10),
 });
 
